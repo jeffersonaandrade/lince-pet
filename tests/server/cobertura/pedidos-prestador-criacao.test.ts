@@ -61,11 +61,23 @@ const prestadorBase = (over: Record<string, unknown> = {}) => ({
   userId: 'u-prest',
   atendeDomicilio: 1,
   atendeLocalProprio: 1,
+  deslocamentoMin: 40,
   horarios: GRADE,
   fotoUrl: null,
   monthlyAppointmentsUsed: 0,
   tipoServico: { id: 'ts-1', slug: 'tosador', nome: 'Banho e tosa', modalidade: 'duracao' },
   user: { id: 'u-prest', nome: 'Bia', sobrenome: 'Souza', rua: 'Rua B', numero: null, bairro: null, cidade: 'Olinda', estado: 'PE' },
+  ...over,
+})
+
+const ocupacao = (over: Record<string, unknown> = {}) => ({
+  id: 'outro',
+  dataConsulta: '2026-10-20',
+  horarioConsulta: '10:00',
+  inicioEm: new Date('2026-10-20T13:00:00Z'),
+  fimEm: new Date('2026-10-20T14:00:00Z'),
+  duracaoMin: 60,
+  deslocamentoMin: 0,
   ...over,
 })
 const hospedagem = (over: Record<string, unknown> = {}) =>
@@ -392,22 +404,26 @@ describe('criarPedido', () => {
   })
 
   it('sobreposição com pedido ativo responde 409 antes da transação', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce({ id: 'outro' })
+    prismaMock.agendamento.findMany.mockResolvedValueOnce([ocupacao()])
     const e = await erroDe(criarPedido(TUTOR, 'pr-1', corpo()))
     expect(e!.status).toBe(409)
     expect(e!.message).toBe(MENSAGEM_OCUPADO)
-    const where = prismaMock.agendamento.findFirst.mock.calls[0][0].where
+    const where = prismaMock.agendamento.findMany.mock.calls[0][0].where
     expect(where).toEqual({
       prestadorId: 'pr-1',
       status: { in: STATUS_OCUPAM },
-      inicioEm: { lt: new Date('2026-10-20T14:00:00Z') },
-      fimEm: { gt: new Date('2026-10-20T13:00:00Z') },
+      // 10:00–11:00 + 40 min de deslocamento a domicílio
+      inicioEm: { lt: new Date('2026-10-20T14:40:00Z') },
+      fimEm: { gt: new Date('2026-10-20T12:20:00Z') },
     })
     expect(prismaMock.$transaction).not.toHaveBeenCalled()
   })
 
   it('checagem de sobreposição é refeita dentro da transação (corrida) e responde 409', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'corrida' })
+    prismaMock.agendamento.findMany
+      .mockResolvedValueOnce([]) // validarAgenda
+      .mockResolvedValueOnce([]) // conferirAgendaDaPessoa
+      .mockResolvedValueOnce([ocupacao({ id: 'corrida' })])
     const e = await erroDe(criarPedido(TUTOR, 'pr-1', corpo()))
     expect(e!.status).toBe(409)
     expect(prismaMock.agendamento.create).not.toHaveBeenCalled()
@@ -463,12 +479,18 @@ describe('disponibilidade', () => {
   })
 
   it('slots de 30 em 30 min que cabem a duração, sem sobrepor pedidos ativos', async () => {
-    prismaMock.prestador.findFirst.mockResolvedValueOnce(prestadorBase({ horarios: { '2': ['08:00', '10:00'] } }))
+    prismaMock.prestador.findFirst.mockResolvedValueOnce(prestadorBase({ horarios: { '2': ['08:00', '10:00'] }, deslocamentoMin: 0 }))
     prismaMock.agendamento.findMany.mockResolvedValueOnce([
-      { inicioEm: new Date('2026-10-20T12:00:00Z'), fimEm: new Date('2026-10-20T12:30:00Z') }, // 09:00-09:30
-      { inicioEm: null, fimEm: null },
+      ocupacao({
+        id: 'ocup-1',
+        horarioConsulta: '09:00',
+        inicioEm: new Date('2026-10-20T12:00:00Z'),
+        fimEm: new Date('2026-10-20T12:30:00Z'),
+        duracaoMin: 30,
+      }),
+      { id: 'lixo', dataConsulta: null, horarioConsulta: null, inicioEm: null, fimEm: null, duracaoMin: null, deslocamentoMin: 0 },
     ])
-    const r = await disponibilidade('pr-1', 's1', '2026-10-20')
+    const r = await disponibilidade('pr-1', 's1', '2026-10-20', 'local_proprio')
     expect(r.faixa).toEqual(['08:00', '10:00'])
     expect(r.horarios).toEqual(['08:00'])
     expect(prismaMock.agendamento.findMany).toHaveBeenCalledWith({
@@ -478,7 +500,15 @@ describe('disponibilidade', () => {
         inicioEm: { lt: new Date('2026-10-20T13:00:00Z') },
         fimEm: { gt: new Date('2026-10-20T11:00:00Z') },
       },
-      select: { inicioEm: true, fimEm: true },
+      select: {
+        id: true,
+        dataConsulta: true,
+        horarioConsulta: true,
+        inicioEm: true,
+        fimEm: true,
+        duracaoMin: true,
+        deslocamentoMin: true,
+      },
     })
   })
 
@@ -509,6 +539,8 @@ describe('remarcarPedido', () => {
     id: 'ped-1',
     status: 'confirmado',
     prestadorId: 'pr-1',
+    petId: 'p1',
+    localNome: 'Domicílio do tutor',
     inicioEm: new Date('2026-10-20T13:00:00Z'),
     fimEm: new Date('2026-10-20T14:30:00Z'),
     servicoOferecido: servico({ duracaoMin: 90, preco: 80 }),
@@ -516,12 +548,12 @@ describe('remarcarPedido', () => {
   })
 
   it('volta para pendente (precisa de novo aceite), zera tentativas e recalcula o preço', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido()).mockResolvedValueOnce(null)
+    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido())
+    prismaMock.agendamento.findMany.mockResolvedValue([])
     const r = await remarcarPedido('t1', 'ped-1', { data: '2026-10-21', horario: '09:00' })
 
     expect(prismaMock.agendamento.findFirst.mock.calls[0][0].where).toEqual({ id: 'ped-1', tutorId: 't1', prestadorId: { not: null } })
-    // a checagem de sobreposição ignora o próprio pedido
-    expect(prismaMock.agendamento.findFirst.mock.calls[1][0].where.id).toEqual({ not: 'ped-1' })
+    expect(prismaMock.agendamento.findMany.mock.calls.some((c: unknown[]) => c[0]?.where?.id?.not === 'ped-1')).toBe(true)
     const { data } = prismaMock.agendamento.update.mock.calls[0][0]
     expect(data).toMatchObject({
       status: 'pendente',
@@ -530,6 +562,7 @@ describe('remarcarPedido', () => {
       precoConsulta: 80,
       dataConsulta: '2026-10-21',
       horarioConsulta: '09:00',
+      deslocamentoMin: 40,
     })
     expect(data.fimEm.getTime() - data.inicioEm.getTime()).toBe(90 * 60_000)
     expect(r.status).toBe('pendente')
@@ -539,7 +572,8 @@ describe('remarcarPedido', () => {
   })
 
   it('sem serviço vinculado usa a duração original e não mexe no preço', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido({ servicoOferecido: null })).mockResolvedValueOnce(null)
+    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido({ servicoOferecido: null }))
+    prismaMock.agendamento.findMany.mockResolvedValue([])
     await remarcarPedido('t1', 'ped-1', { data: '2026-10-21', horario: '09:00' })
     const { data } = prismaMock.agendamento.update.mock.calls[0][0]
     expect(data.fimEm.getTime() - data.inicioEm.getTime()).toBe(90 * 60_000)
@@ -555,9 +589,8 @@ describe('remarcarPedido', () => {
 
   it('hospedagem remarcada recalcula diárias', async () => {
     prismaMock.prestador.findFirst.mockResolvedValueOnce(hospedagem())
-    prismaMock.agendamento.findFirst
-      .mockResolvedValueOnce(pedido({ servicoOferecido: servico({ duracaoMin: null, preco: 40 }) }))
-      .mockResolvedValueOnce(null)
+    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido({ servicoOferecido: servico({ duracaoMin: null, preco: 40 }) }))
+    prismaMock.agendamento.findMany.mockResolvedValue([])
     await remarcarPedido('t1', 'ped-1', { data: '2026-10-21', horario: '09:00', data_fim: '2026-10-25' })
     expect(prismaMock.agendamento.update.mock.calls[0][0].data.precoConsulta).toBe(160)
   })
@@ -583,7 +616,17 @@ describe('remarcarPedido', () => {
   })
 
   it('novo horário ocupado responde 409', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido()).mockResolvedValueOnce({ id: 'outro' })
+    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido())
+    prismaMock.agendamento.findMany.mockResolvedValueOnce([
+      ocupacao({
+        id: 'outro',
+        dataConsulta: '2026-10-21',
+        horarioConsulta: '09:00',
+        inicioEm: new Date('2026-10-21T12:00:00Z'),
+        fimEm: new Date('2026-10-21T13:30:00Z'),
+        duracaoMin: 90,
+      }),
+    ])
     const e = await erroDe(remarcarPedido('t1', 'ped-1', { data: '2026-10-21', horario: '09:00' }))
     expect(e!.status).toBe(409)
     expect(prismaMock.agendamento.update).not.toHaveBeenCalled()

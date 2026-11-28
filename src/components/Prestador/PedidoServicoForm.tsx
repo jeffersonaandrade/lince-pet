@@ -62,10 +62,10 @@ export default function PedidoServicoForm({
   useEffect(() => {
     if (porDiaria || !servicoId || !data) return setSlots(null);
     setHorario("");
-    PrestadoresService.disponibilidade(prestador.id, servicoId, data)
+    PrestadoresService.disponibilidade(prestador.id, servicoId, data, local)
       .then((r) => setSlots(r.horarios))
       .catch(() => setSlots([]));
-  }, [porDiaria, servicoId, data, prestador.id]);
+  }, [porDiaria, servicoId, data, local, prestador.id]);
 
   const servico = prestador.servicos.find((s) => s.id === servicoId);
   const dias = porDiaria ? diarias(data, horario, dataFim, horarioFim) : 1;

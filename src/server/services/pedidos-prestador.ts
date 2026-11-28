@@ -99,6 +99,13 @@ export function foraDaGrade(grade: Grade, modalidade: Modalidade, p: Pick<Period
 export const sobrepoe = (a: { inicio: Date; fim: Date }, b: { inicio: Date; fim: Date }) =>
   a.inicio < b.fim && a.fim > b.inicio
 
+/** Só domicilio reserva deslocamento; local próprio e pedidos antigos sem snapshot ficam em 0. */
+export const deslocamentoDoLocal = (local: 'domicilio' | 'local_proprio', minutos: number | null | undefined) =>
+  local === 'domicilio' ? Math.max(0, minutos ?? 0) : 0
+
+export const localDoPedido = (localNome: string | null | undefined): 'domicilio' | 'local_proprio' =>
+  localNome === 'Domicílio do tutor' ? 'domicilio' : 'local_proprio'
+
 type BloqueioLike = Pick<BloqueioAgenda, 'dataInicio' | 'dataFim' | 'horarios'> &
   Partial<Pick<BloqueioAgenda, 'recorrente' | 'diasSemana'>>
 
@@ -160,17 +167,26 @@ async function validarAgenda(
   prestador: PrestadorAtivo,
   modalidade: Modalidade,
   periodo: Periodo,
+  deslocamentoMin = 0,
   ignorarId?: string
 ) {
   if (periodo.inicio < DateTime.now()) throw erro('Escolha um horário futuro')
   const fora = foraDaGrade(gradeDe(prestador), modalidade, periodo)
   if (fora) throw erro(fora)
-  const bloqueios = await bloqueiosDoPrestador(prestador.id, periodo.inicio.toISODate()!, periodo.fim.toISODate()!)
-  if (bloqueioAtinge(bloqueios, periodo)) throw erro(MENSAGEM_BLOQUEADO)
-  const ocupado = await prisma.agendamento.findFirst({
-    where: ocupaWhere(prestador.id, periodo.inicio.toJSDate(), periodo.fim.toJSDate(), ignorarId),
+  const janela = {
+    inicio: periodo.inicio.minus({ minutes: deslocamentoMin }),
+    fim: periodo.fim.plus({ minutes: deslocamentoMin }),
+  }
+  const bloqueios = await bloqueiosDoPrestador(prestador.id, janela.inicio.toISODate()!, janela.fim.toISODate()!)
+  if (bloqueioAtinge(bloqueios, janela)) throw erro(MENSAGEM_BLOQUEADO)
+  const ocupados = await prisma.agendamento.findMany({
+    where: ocupaWhere(prestador.id, janela.inicio.toJSDate(), janela.fim.toJSDate(), ignorarId),
+    select: { id: true, dataConsulta: true, horarioConsulta: true, inicioEm: true, fimEm: true, duracaoMin: true, deslocamentoMin: true },
   })
-  if (ocupado) throw erro(MENSAGEM_OCUPADO, 409)
+  const candidato = { inicio: periodo.inicio.toMillis(), fim: periodo.fim.toMillis(), deslocamentoMin }
+  if (ocupados.some(o => { const p = intervaloDaReserva(o); return p && intervalosConflitam(candidato, p) })) {
+    throw erro(MENSAGEM_OCUPADO, 409)
+  }
 }
 
 const enderecoDe = (u: Pick<Usuario, 'rua' | 'numero' | 'bairro' | 'cidade' | 'estado'> | null | undefined) =>
@@ -235,7 +251,9 @@ export async function criarPedido(tutor: { id: string; user: Usuario }, prestado
 
   const modalidade = prestador.tipoServico.modalidade as Modalidade
   const periodo = calcularPeriodo(modalidade, d, servico.duracaoMin)
-  await validarAgenda(prestador, modalidade, periodo)
+  const deslocamentoMin = deslocamentoDoLocal(d.local, prestador.deslocamentoMin)
+  const duracaoMin = modalidade === 'duracao' ? servico.duracaoMin : null
+  await validarAgenda(prestador, modalidade, periodo, deslocamentoMin)
 
   if (d.encaminhamento_id) {
     await conferirEncaminhamento(d.encaminhamento_id, { tutorId: tutor.id, petId: pet.id, prestadorId: prestador.id })
@@ -244,12 +262,20 @@ export async function criarPedido(tutor: { id: string; user: Usuario }, prestado
   const pedido = await prisma.$transaction(async (tx) => {
     await conferirPetAtivo(tx, pet.id)
     await bloquearAgenda(tx, 'prestador', prestador.id)
-    await conferirAgendaDaPessoa(tx, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, periodo.inicio, periodo.fim)
+    await conferirAgendaDaPessoa(tx, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, periodo.inicio, periodo.fim, deslocamentoMin)
     await conferirPendentes(tx, prestador.id, tutor.id)
-    const ocupado = await tx.agendamento.findFirst({
-      where: ocupaWhere(prestador.id, periodo.inicio.toJSDate(), periodo.fim.toJSDate()),
+    const ocupados = await tx.agendamento.findMany({
+      where: ocupaWhere(
+        prestador.id,
+        periodo.inicio.minus({ minutes: deslocamentoMin }).toJSDate(),
+        periodo.fim.plus({ minutes: deslocamentoMin }).toJSDate(),
+      ),
+      select: { id: true, dataConsulta: true, horarioConsulta: true, inicioEm: true, fimEm: true, duracaoMin: true, deslocamentoMin: true },
     })
-    if (ocupado) throw erro(MENSAGEM_OCUPADO, 409)
+    const candidato = { inicio: periodo.inicio.toMillis(), fim: periodo.fim.toMillis(), deslocamentoMin }
+    if (ocupados.some(o => { const p = intervaloDaReserva(o); return p && intervalosConflitam(candidato, p) })) {
+      throw erro(MENSAGEM_OCUPADO, 409)
+    }
     return tx.agendamento.create({
       data: creating({
         tutorId: tutor.id,
@@ -265,6 +291,8 @@ export async function criarPedido(tutor: { id: string; user: Usuario }, prestado
         localBairro: d.local === 'domicilio' ? tutor.user?.bairro?.trim() || null : null,
         startCode: randomInt(100000, 999999).toString(),
         startCodeAttempts: 0,
+        duracaoMin,
+        deslocamentoMin,
         ...camposDoPeriodo(periodo),
       }),
       include: includePedido,
@@ -277,14 +305,21 @@ export async function criarPedido(tutor: { id: string; user: Usuario }, prestado
 }
 
 /** Horários livres de um dia para um serviço (início de cada slot, de 30 em 30 min). */
-export async function disponibilidade(prestadorId: string, servicoId: string, data: string) {
+export async function disponibilidade(
+  prestadorId: string,
+  servicoId: string,
+  data: string,
+  local: 'domicilio' | 'local_proprio' = 'domicilio',
+) {
   const prestador = await carregarPrestadorAtivo(prestadorId)
   if (!prestador) throw erro('Profissional não encontrado', 404)
   const servico = await prisma.servicoOferecido.findFirst({ where: { id: servicoId, prestadorId, ativo: 1 } })
   if (!servico) throw erro('Serviço não encontrado', 404)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw erro('Data inválida')
+  if (local !== 'domicilio' && local !== 'local_proprio') throw erro('Local inválido')
 
   const modalidade = prestador.tipoServico.modalidade as Modalidade
+  const deslocamentoMin = deslocamentoDoLocal(local, prestador.deslocamentoMin)
   const dia = naZona(data, '00:00')
   const faixa = gradeDe(prestador)[diaSemana(dia)] || null
   if (!faixa) return { data, modalidade, faixa: null, horarios: [] as string[] }
@@ -292,23 +327,29 @@ export async function disponibilidade(prestadorId: string, servicoId: string, da
   const duracao = modalidade === 'duracao' ? servico.duracaoMin || PASSO_SLOTS_MIN : PASSO_SLOTS_MIN
   const abre = naZona(data, faixa[0])
   const fecha = naZona(data, faixa[1])
+  const buscaDe = abre.minus({ minutes: deslocamentoMin })
+  const buscaAte = fecha.plus({ minutes: deslocamentoMin })
   const [bloqueios, ocupados, outrasReservas] = await Promise.all([
-    bloqueiosDoPrestador(prestador.id, data),
+    bloqueiosDoPrestador(prestador.id, buscaDe.toISODate()!, buscaAte.toISODate()!),
     prisma.agendamento.findMany({
-      where: ocupaWhere(prestador.id, abre.toJSDate(), fecha.toJSDate()),
-      select: { inicioEm: true, fimEm: true },
+      where: ocupaWhere(prestador.id, buscaDe.toJSDate(), buscaAte.toJSDate()),
+      select: { id: true, dataConsulta: true, horarioConsulta: true, inicioEm: true, fimEm: true, duracaoMin: true, deslocamentoMin: true },
     }),
-    ocupacoesDaPessoa(prisma, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, abre, fecha),
+    ocupacoesDaPessoa(prisma, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, buscaDe, buscaAte),
   ])
 
   const agora = DateTime.now()
   const horarios: string[] = []
   for (let s = abre; s.plus({ minutes: duracao }) <= fecha; s = s.plus({ minutes: PASSO_SLOTS_MIN })) {
     const slot = { inicio: s, fim: s.plus({ minutes: duracao }) }
-    if (s <= agora || bloqueioAtinge(bloqueios, slot)) continue
-    const janela = { inicio: slot.inicio.toJSDate(), fim: slot.fim.toJSDate() }
-    if (ocupados.some((o) => o.inicioEm && o.fimEm && sobrepoe(janela, { inicio: o.inicioEm, fim: o.fimEm }))) continue
-    if (outrasReservas.some(r => { const p = intervaloDaReserva(r); return p && intervalosConflitam({ inicio: janela.inicio.getTime(), fim: janela.fim.getTime(), deslocamentoMin: 0 }, p) })) continue
+    const comDeslocamento = {
+      inicio: slot.inicio.minus({ minutes: deslocamentoMin }),
+      fim: slot.fim.plus({ minutes: deslocamentoMin }),
+    }
+    if (s <= agora || bloqueioAtinge(bloqueios, comDeslocamento)) continue
+    const candidato = { inicio: slot.inicio.toMillis(), fim: slot.fim.toMillis(), deslocamentoMin }
+    if (ocupados.some(o => { const p = intervaloDaReserva(o); return p && intervalosConflitam(candidato, p) })) continue
+    if (outrasReservas.some(r => { const p = intervaloDaReserva(r); return p && intervalosConflitam(candidato, p) })) continue
     horarios.push(hhmm(s))
   }
   return { data, modalidade, faixa, horarios }
@@ -515,26 +556,39 @@ export async function remarcarPedido(tutorId: string, id: string, body: unknown)
     pedido.servicoOferecido?.duracaoMin ??
     (pedido.inicioEm && pedido.fimEm ? Math.round((pedido.fimEm.getTime() - pedido.inicioEm.getTime()) / 60000) : null)
   const periodo = calcularPeriodo(modalidade, d, duracao)
-  await validarAgenda(prestador, modalidade, periodo, id)
+  const local = localDoPedido(pedido.localNome)
+  const deslocamentoMin = deslocamentoDoLocal(local, prestador.deslocamentoMin)
+  await validarAgenda(prestador, modalidade, periodo, deslocamentoMin, id)
 
   const atualizado = await prisma.$transaction(async (tx) => {
     if (pedido.petId) await conferirPetAtivo(tx, pedido.petId)
     await bloquearAgenda(tx, 'prestador', prestador.id)
     const atual = await tx.agendamento.findUnique({ where: { id } })
-    await conferirAgendaDaPessoa(tx, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, periodo.inicio, periodo.fim, 0, id)
+    await conferirAgendaDaPessoa(tx, { id: prestador.id, userId: prestador.userId, tipo: 'prestador' }, periodo.inicio, periodo.fim, deslocamentoMin, id)
     if (!atual || !podeSerCancelado(atual.status)) throw erro('Este pedido não pode mais ser alterado', 409)
     await conferirPendentes(tx, prestador.id, tutorId, id)
     await liberarCota(tx, prestador.id, id)
-    const ocupado = await tx.agendamento.findFirst({
-      where: ocupaWhere(prestador.id, periodo.inicio.toJSDate(), periodo.fim.toJSDate(), id),
+    const ocupados = await tx.agendamento.findMany({
+      where: ocupaWhere(
+        prestador.id,
+        periodo.inicio.minus({ minutes: deslocamentoMin }).toJSDate(),
+        periodo.fim.plus({ minutes: deslocamentoMin }).toJSDate(),
+        id,
+      ),
+      select: { id: true, dataConsulta: true, horarioConsulta: true, inicioEm: true, fimEm: true, duracaoMin: true, deslocamentoMin: true },
     })
-    if (ocupado) throw erro(MENSAGEM_OCUPADO, 409)
+    const candidato = { inicio: periodo.inicio.toMillis(), fim: periodo.fim.toMillis(), deslocamentoMin }
+    if (ocupados.some(o => { const p = intervaloDaReserva(o); return p && intervalosConflitam(candidato, p) })) {
+      throw erro(MENSAGEM_OCUPADO, 409)
+    }
     return tx.agendamento.update({
       where: { id },
       data: updating({
         status: 'pendente',
         confirmadoEm: null,
         startCodeAttempts: 0,
+        deslocamentoMin,
+        ...(duracao != null ? { duracaoMin: duracao } : {}),
         ...camposDoPeriodo(periodo),
         ...(pedido.servicoOferecido ? { precoConsulta: precoDo(pedido.servicoOferecido.preco, modalidade, periodo) } : {}),
       }),

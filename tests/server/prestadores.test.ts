@@ -100,6 +100,7 @@ beforeEach(() => {
   prismaMock.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prismaMock))
   prismaMock.pet.findFirst.mockResolvedValue({ id: 'p1', nome: 'Rex', especie: 'Cão', raca: null })
   prismaMock.bloqueioAgenda.findMany.mockResolvedValue([])
+  prismaMock.agendamento.findMany.mockResolvedValue([])
   prismaMock.agendamento.findFirst.mockResolvedValue(null)
   prismaMock.agendamento.count.mockResolvedValue(0)
   prismaMock.prestador.findUniqueOrThrow.mockResolvedValue({ id: 'pr-tosador', subscriptionPlanCode: 'free' })
@@ -217,7 +218,17 @@ describe('agenda do prestador', () => {
   const corpo = { pet_id: 'p1', servico_id: 's-tosador', data: daqui(7), horario: '10:00', local: 'domicilio' }
 
   it('sobreposição com outro pedido ativo retorna 409 e não grava', async () => {
-    prismaMock.agendamento.findFirst.mockResolvedValue({ id: 'outro' })
+    const inicioEm = DateTime.fromISO(`${corpo.data}T10:00`, { zone: SP }).toJSDate()
+    const fimEm = DateTime.fromISO(`${corpo.data}T11:00`, { zone: SP }).toJSDate()
+    prismaMock.agendamento.findMany.mockResolvedValue([{
+      id: 'outro',
+      dataConsulta: corpo.data,
+      horarioConsulta: '10:00',
+      inicioEm,
+      fimEm,
+      duracaoMin: 60,
+      deslocamentoMin: 0,
+    }])
     const erro = await criarPedido(TUTOR, 'pr-tosador', corpo).catch((e) => e)
     expect(erro).toBeInstanceOf(HttpError)
     expect(erro.status).toBe(409)

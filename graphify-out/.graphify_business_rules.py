@@ -304,6 +304,8 @@ prestador_nodes = [
          "Pedido = Agendamento com prestador_id e inicio_em/fim_em. Duracao: fim = inicio + duracao, dentro da grade. Periodo (hospedagem): ate 30 dias, preco = diaria x dias."),
     rule("rule_prestador_sem_sobreposicao", "Pedido de servico: sem sobreposicao na agenda",
          "Pedidos pendente/confirmado/em andamento ocupam a agenda; sobreposicao retorna 409, checada de novo na transacao."),
+    rule("rule_prestador_deslocamento_domicilio", "Prestador: deslocamento configuravel so em domicilio",
+         "Decisao 28/11/2026: prestador configura deslocamento_min 0-240 (padrao 40) no perfil/endereco. So pedidos a domicilio reservam buffer antes/depois; entre pedidos usa o maior intervalo sem somar. Snapshot em agendamentos; alterar config nao muda pedidos antigos. Grade e de atendimento; deslocamento pode ficar fora dela, mas bloqueios e a outra agenda da pessoa respeitam o buffer."),
     rule("rule_prestador_aceite_obrigatorio", "Pedido de servico: aceite obrigatorio",
          "Nasce pendente; prestador aceita (confirmado) ou recusa (cancelado, motivo opcional); remarcacao pelo tutor volta para pendente."),
     rule("rule_prestador_codigo_apos_aceite", "Pedido de servico: codigo de inicio so apos aceite",
@@ -324,13 +326,15 @@ new_edges += [edge("rule_prestador_bloqueio_conflito_409", "rule_bloqueio_cancel
 new_edges += [edge("rule_prestador_avisos_reaproveitados", "rule_canais_por_usuario", "references")]
 prestador_impl = {
     "src_server_services_prestadores": [
-        "rule_prestador_conta_generica", "rule_prestador_um_tipo", "rule_prestador_busca_por_tipo", "rule_prestador_sem_dados_vet",
+        "rule_prestador_conta_generica", "rule_prestador_um_tipo", "rule_prestador_busca_por_tipo",
+        "rule_prestador_sem_dados_vet", "rule_prestador_deslocamento_domicilio",
     ],
     "src_server_services_pedidos_prestador": [
-        "rule_prestador_pedido_inicio_fim", "rule_prestador_sem_sobreposicao", "rule_prestador_aceite_obrigatorio",
-        "rule_prestador_codigo_apos_aceite", "rule_prestador_bloqueio_conflito_409", "rule_prestador_limite_plano",
-        "rule_prestador_avisos_reaproveitados", "rule_prestador_sem_dados_vet",
+        "rule_prestador_pedido_inicio_fim", "rule_prestador_sem_sobreposicao", "rule_prestador_deslocamento_domicilio",
+        "rule_prestador_aceite_obrigatorio", "rule_prestador_codigo_apos_aceite", "rule_prestador_bloqueio_conflito_409",
+        "rule_prestador_limite_plano", "rule_prestador_avisos_reaproveitados", "rule_prestador_sem_dados_vet",
     ],
+    "src_components_prestador_formsprestador": ["rule_prestador_deslocamento_domicilio"],
     "src_server_services_profissional": ["rule_prestador_avisos_reaproveitados"],
     "src_server_services_assinante": ["rule_prestador_limite_plano"],
     "src_server_services_asaas_webhook": ["rule_prestador_limite_plano"],
