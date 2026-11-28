@@ -76,7 +76,7 @@ export function CardPlano({ revisao }: { revisao?: unknown }) {
       ) : (
         <span className="text-sm text-slate-600">Aceites sem limite mensal.</span>
       )}
-      <p className="text-sm text-slate-500">O aceite conta no mês de Brasília. Cancelar antes do início libera a unidade daquele mês; remarcar exige novo aceite. Pedidos pendentes não consomem o plano.</p>
+      <p className="text-sm text-slate-500">Cada pedido aceito conta no limite de agendamentos do mês. Seu limite é renovado no início de cada mês. Se o pedido for cancelado antes do atendimento, ele deixa de contar no limite do mês em que foi aceito. Pedidos aguardando sua resposta não contam nesse limite.</p>
 
       {gratuito ? (
         pendente ? (
