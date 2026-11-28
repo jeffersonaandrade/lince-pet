@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const prismaMock = vi.hoisted(() => {
   const m = {
@@ -53,6 +53,8 @@ const atual = { id: 'sub-1', veterinarioId: 'vet-1', clinicaId: null, prestadorI
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-01T15:00:00-03:00'))
   prismaMock.asaasCancelamento.findFirst.mockResolvedValue(null)
   prismaMock.asaasCancelamento.count.mockResolvedValue(0)
   conciliacao.conciliarCancelamentos.mockResolvedValue({ confirmados: 1, pendentes: 0 })
@@ -67,6 +69,10 @@ beforeEach(() => {
   asaas.createSubscription.mockResolvedValue({ id: 'sub_asaas_1' })
   asaas.cancelSubscription.mockResolvedValue({})
   asaas.getSubscriptionPayments.mockResolvedValue({ data: [] })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('erros do Asaas com detalhes da resposta', () => {

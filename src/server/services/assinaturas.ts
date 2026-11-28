@@ -15,7 +15,7 @@ import {
   referenciaExterna,
   bloquearAssinante,
 } from './assinante'
-import { dataLocal, planoServePara, somarDias, temDireitoAoTeste } from './assinatura-regras'
+import { dataLocal, diasDeTesteNaContratacao, planoServePara, somarDias, temDireitoAoTeste } from './assinatura-regras'
 import { conciliarCancelamentos, solicitarCancelamento } from './asaas-cancelamentos'
 
 /** Fábrica do cliente Asaas (as rotas passam `() => new AsaasService()`; os testes, um fake). */
@@ -67,9 +67,10 @@ async function faturaEmAberto(service: AsaasService, asaasSubId: string) {
  */
 async function assinarNoAsaas(user: CurrentUser, a: Assinante, plan: Plano, asaas: AsaasFactory, customerId?: string | null) {
   const jaTevePaga = (await prisma.subscription.count({ where: { ...assinaturasDo(a), asaasSubscriptionId: { not: null } } })) > 0
-  const teste = a.tipo === 'clinica' && temDireitoAoTeste(plan.trialDays, jaTevePaga)
+  const diasTeste = diasDeTesteNaContratacao(a.tipo, plan.trialDays, jaTevePaga)
+  const teste = temDireitoAoTeste(diasTeste, jaTevePaga)
   const hoje = new Date()
-  const vencimento = teste ? somarDias(hoje, plan.trialDays ?? 0) : hoje
+  const vencimento = teste ? somarDias(hoje, diasTeste) : hoje
 
   const service = asaas()
   let customer = customerId

@@ -74,7 +74,7 @@ export function AlterarPlano({ tipo, destaque, painel, titulo, descricao }: Prop
   const ehAtual = (code: string) => code === planoAtual && (code === "free" || status?.statusLabel === "ativa");
   const escolha = planos.find(p => p.code === selecionado);
   const aguardandoPagamento = Boolean(status?.checkoutUrl || status?.pendingPlanId || status?.subscription?.status === 'pending');
-  const testeNaContratacao = Boolean(status?.testeDisponivel && !status.subscription && escolha?.priceCents && escolha.trialDays > 0);
+  const testeNaContratacao = Boolean(status?.testeDisponivel && escolha?.priceCents && escolha.trialDays > 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

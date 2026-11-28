@@ -5,7 +5,7 @@ import { ApiRequest, forbidden, ok, route } from '@/server/http'
 import { requireUser } from '@/server/auth/session'
 import { AsaasService, getPendingInvoiceUrl, respostaDoAsaas } from '@/server/services/asaas'
 import { assinanteDe, assinaturasDo } from '@/server/services/assinante'
-import { statusLabel } from '@/server/services/assinatura-regras'
+import { diasDeTesteNaContratacao, statusLabel } from '@/server/services/assinatura-regras'
 import { usoMensalPrestador } from '@/server/services/cotas-prestador'
 
 export const GET = route(async (req) => {
@@ -46,7 +46,7 @@ export const GET = route(async (req) => {
     pendingPlanId: pendente && vigente ? pendente.planId : null,
     emTeste,
     trialEnd: emTeste ? vigente!.trialEnd : null,
-    testeDisponivel: assinante.tipo === 'clinica' && pagasAntes === 0,
+    testeDisponivel: diasDeTesteNaContratacao(assinante.tipo, currentPlan?.trialDays ?? (assinante.tipo === 'clinica' ? 14 : 0), pagasAntes > 0) > 0,
     checkoutUrl,
     cancelamentoPendente: Boolean(cancelamento),
     cancelamentoSolicitado: cancelamento?.motivo === 'usuario',

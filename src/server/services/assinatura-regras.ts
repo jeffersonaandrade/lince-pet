@@ -1,5 +1,6 @@
 /** Regras puras da assinatura (sem banco nem Asaas), para rotas, webhook e testes. */
 import { timingSafeEqual } from 'node:crypto'
+import { DateTime } from 'luxon'
 
 /** Planos que cada tipo pode contratar (vet e prestador dividem target `veterinario` por legado). */
 export const PLANOS_POR_TIPO: Record<'veterinario' | 'clinica' | 'prestador', string[]> = {
@@ -8,7 +9,40 @@ export const PLANOS_POR_TIPO: Record<'veterinario' | 'clinica' | 'prestador', st
   prestador: ['free', 'pro'],
 }
 
-export const planoServePara = (code: string, tipo: keyof typeof PLANOS_POR_TIPO) => PLANOS_POR_TIPO[tipo].includes(code)
+export type TipoAssinante = keyof typeof PLANOS_POR_TIPO
+
+export const planoServePara = (code: string, tipo: TipoAssinante) => PLANOS_POR_TIPO[tipo].includes(code)
+
+/** Inauguração: 3 meses grátis na 1ª assinatura paga, de sex 27/11 a dom 29/11/2026 23:59 (Brasília). */
+export const PROMO_INAUGURACAO_TRIAL_DIAS = 90
+export const PROMO_INAUGURACAO_INICIO = DateTime.fromObject(
+  { year: 2026, month: 11, day: 27, hour: 0, minute: 0, second: 0 },
+  { zone: 'America/Sao_Paulo' },
+)
+export const PROMO_INAUGURACAO_FIM = DateTime.fromObject(
+  { year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59 },
+  { zone: 'America/Sao_Paulo' },
+)
+
+export function promocaoInauguracaoAtiva(agora: DateTime = DateTime.now().setZone('America/Sao_Paulo')) {
+  return agora >= PROMO_INAUGURACAO_INICIO && agora <= PROMO_INAUGURACAO_FIM
+}
+
+/**
+ * Dias de teste na contratação: na promoção de inauguração, 90 para qualquer tipo;
+ * fora dela, só clínica usa o trial do catálogo (14); individuais ficam em 0.
+ */
+export function diasDeTesteNaContratacao(
+  tipo: TipoAssinante,
+  trialDaysDoCatalogo: number | null | undefined,
+  jaTeveAssinaturaPaga: boolean,
+  agora: DateTime = DateTime.now().setZone('America/Sao_Paulo'),
+) {
+  if (jaTeveAssinaturaPaga) return 0
+  if (promocaoInauguracaoAtiva(agora)) return PROMO_INAUGURACAO_TRIAL_DIAS
+  if (tipo === 'clinica') return Math.max(0, trialDaysDoCatalogo ?? 0)
+  return 0
+}
 
 export type StatusAssinatura = 'active' | 'pending' | 'canceled' | 'past_due' | 'expired' | 'cancel_pending'
 export type StatusLabel = 'ativa' | 'pendente' | 'cancelada' | 'inadimplente' | 'cancelamento_pendente'

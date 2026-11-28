@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest'
+import { DateTime } from 'luxon'
 import {
   dataLocal,
+  diasDeTesteNaContratacao,
   fimDoPeriodo,
   planoServePara,
   podeVincularVet,
+  promocaoInauguracaoAtiva,
+  PROMO_INAUGURACAO_TRIAL_DIAS,
   somarDias,
   statusLabel,
   temDireitoAoTeste,
@@ -24,6 +28,23 @@ describe('regras de assinatura', () => {
     expect(temDireitoAoTeste(14, false)).toBe(true)
     expect(temDireitoAoTeste(14, true)).toBe(false)
     expect(temDireitoAoTeste(0, false)).toBe(false)
+  })
+
+  it('promoção de inauguração: 90 dias até domingo 23:59 BRT; depois volta ao padrão', () => {
+    const durante = DateTime.fromObject({ year: 2026, month: 11, day: 28, hour: 12 }, { zone: 'America/Sao_Paulo' })
+    const noLimite = DateTime.fromObject({ year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59 }, { zone: 'America/Sao_Paulo' })
+    const depois = DateTime.fromObject({ year: 2026, month: 11, day: 30, hour: 0, minute: 0, second: 0 }, { zone: 'America/Sao_Paulo' })
+    const antes = DateTime.fromObject({ year: 2026, month: 11, day: 26, hour: 23, minute: 59 }, { zone: 'America/Sao_Paulo' })
+    expect(promocaoInauguracaoAtiva(durante)).toBe(true)
+    expect(promocaoInauguracaoAtiva(noLimite)).toBe(true)
+    expect(promocaoInauguracaoAtiva(depois)).toBe(false)
+    expect(promocaoInauguracaoAtiva(antes)).toBe(false)
+    expect(diasDeTesteNaContratacao('veterinario', 0, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('prestador', 0, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('clinica', 14, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('veterinario', 14, true, durante)).toBe(0)
+    expect(diasDeTesteNaContratacao('veterinario', 14, false, depois)).toBe(0)
+    expect(diasDeTesteNaContratacao('clinica', 14, false, depois)).toBe(14)
   })
 
   it('cada tipo só contrata os próprios planos', () => {

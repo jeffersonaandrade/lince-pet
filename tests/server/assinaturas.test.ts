@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const prismaMock = vi.hoisted(() => {
   const m = {
@@ -65,6 +65,9 @@ const PLANO_FREE = { id: 'p-4', code: 'free', name: 'Gratuito', priceCents: 0, t
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers()
+  // Fora da promoção de inauguração (27–29/11/2026): comportamento padrão.
+  vi.setSystemTime(new Date('2026-12-01T15:00:00-03:00'))
   prismaMock.asaasCancelamento.findFirst.mockResolvedValue(null)
   prismaMock.asaasCancelamento.count.mockResolvedValue(0)
   conciliacao.conciliarCancelamentos.mockResolvedValue({ confirmados: 1, pendentes: 0 })
@@ -79,6 +82,10 @@ beforeEach(() => {
   })
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('contratar plano', () => {
   it('primeira assinatura de veterinário não cria teste, mesmo com catálogo antigo de 14 dias', async () => {
     const r = await contratarPlano(vet(), 'vet_pro', fabrica)
@@ -87,6 +94,15 @@ describe('contratar plano', () => {
     expect(prismaMock.subscription.create.mock.calls[0][0].data).toMatchObject({ status: 'pending', trialEnd: null })
     expect(prismaMock.veterinario.update).not.toHaveBeenCalled()
     expect(r).toMatchObject({ emTeste: false, checkoutUrl: 'https://asaas/i/1' })
+  })
+
+  it('promoção de inauguração: primeira assinatura paga de vet ganha 90 dias de teste', async () => {
+    vi.setSystemTime(new Date('2026-11-28T12:00:00-03:00'))
+    const r = await contratarPlano(vet(), 'vet_pro', fabrica)
+    expect(asaas.createSubscription.mock.calls[0][0].nextDueDate).toBe('2027-02-26')
+    expect(prismaMock.subscription.create.mock.calls[0][0].data).toMatchObject({ status: 'active' })
+    expect(prismaMock.veterinario.update.mock.calls[0][0].data.subscriptionPlanCode).toBe('vet_pro')
+    expect(r).toMatchObject({ emTeste: true, checkoutUrl: null, primeiraFatura: '2027-02-26' })
   })
 
   it('quem já assinou antes não tem teste: fica pendente e o plano não muda', async () => {

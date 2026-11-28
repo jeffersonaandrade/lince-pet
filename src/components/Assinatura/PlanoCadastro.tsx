@@ -30,7 +30,7 @@ export function EscolhaPlanoCadastro({ tipo, selecionado, onEscolha }: {
   return (
     <fieldset className="m-0 min-w-0 space-y-3 border-0 p-0">
       <legend className="font-[family-name:var(--font-heading)] text-lg font-semibold text-slate-700">Escolha seu plano</legend>
-      <p className="text-sm text-slate-600">Gratuito: 5 agendamentos por mês, sem mensalidade. Pro: agendamentos ilimitados, com assinatura mensal. Sem período de teste nos planos individuais.</p>
+      <p className="text-sm text-slate-600">Gratuito: 5 agendamentos por mês, sem mensalidade. Pro: agendamentos ilimitados, com assinatura mensal.{planos.some(p => (p.trialDays ?? 0) > 0 && p.priceCents > 0) ? " Promoção de inauguração: 3 meses grátis na primeira assinatura Pro até domingo 23:59." : " Sem período de teste nos planos individuais."}</p>
       {erro ? <p role="alert">Não foi possível carregar os planos. <button type="button" className="underline" onClick={() => { setErro(false); setTentativa(v => v + 1); }}>Tentar novamente</button></p> : planos.length === 0 ? <p role="status">Carregando planos...</p> : null}
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         {planos.map(plano => {
@@ -53,11 +53,17 @@ export function ConfirmarPlanoCadastro({ plano, onContinuar }: { plano: PlanoBac
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [resposta, setResposta] = useState<string | null>(null);
+  const testeDisponivel = (plano.trialDays ?? 0) > 0;
   async function confirmar() {
     if (!aceito || enviando || resposta) return;
     setEnviando(true); setErro(null);
     try {
       const resultado = await AssinaturasService().criarAssinatura({ planCode: plano.code, valorConfirmadoCentavos: plano.priceCents, aceite: true });
+      if (resultado.emTeste && resultado.primeiraFatura) {
+        const fim = new Date(`${resultado.primeiraFatura}T12:00:00`).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        setResposta(`Plano ativado! Seu teste grátis vai até ${fim}, quando vence a 1ª fatura.`);
+        return;
+      }
       if (resultado.checkoutUrl) {
         setPagamentoPronto(true);
         setResposta('Sua cobrança está pronta. Abra o pagamento em outra aba ou continue montando seu perfil.');
@@ -69,10 +75,10 @@ export function ConfirmarPlanoCadastro({ plano, onContinuar }: { plano: PlanoBac
   }
   return <section className="space-y-4" aria-label="Plano escolhido no cadastro">
     <h2 className="font-[family-name:var(--font-heading)] text-xl font-semibold text-slate-700">Conta criada. Confirme seu plano Pro</h2>
-    <ResumoContratacao plano={plano} testeDisponivel={false} aceito={aceito} onAceite={setAceito} disabled={enviando || !!resposta} />
+    <ResumoContratacao plano={plano} testeDisponivel={testeDisponivel} aceito={aceito} onAceite={setAceito} disabled={enviando || !!resposta} />
     {erro ? <p role="alert">{erro}</p> : null}
     {pagamentoPronto ? <LinkPagamento /> : null}
-    {resposta ? <p role="status">{resposta}</p> : <button type="button" onClick={confirmar} disabled={!aceito || enviando} className="w-full rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] p-3 font-bold text-white disabled:opacity-50">{enviando ? "Processando..." : `Confirmar ${plano.name} — ${precoMensal(plano.priceCents)}/mês`}</button>}
+    {resposta ? <p role="status">{resposta}</p> : <button type="button" onClick={confirmar} disabled={!aceito || enviando} className="w-full rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] p-3 font-bold text-white disabled:opacity-50">{enviando ? "Processando..." : testeDisponivel ? `Confirmar teste — depois ${precoMensal(plano.priceCents)}/mês` : `Confirmar ${plano.name} — ${precoMensal(plano.priceCents)}/mês`}</button>}
     <button type="button" disabled={enviando} onClick={onContinuar} className="w-full rounded-xl border border-slate-300 p-3 font-semibold">{resposta ? "Continuar para montar perfil" : "Continuar no Gratuito e montar perfil"}</button>
   </section>;
 }

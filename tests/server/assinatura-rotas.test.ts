@@ -50,6 +50,8 @@ async function status() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-01T15:00:00-03:00'))
   prismaMock.asaasCancelamento.findFirst.mockResolvedValue(null)
   sessao.user = {
     id: 'u-1',
@@ -62,6 +64,10 @@ beforeEach(() => {
   asaasFake.getSubscriptionPayments.mockResolvedValue({
     data: [{ status: 'PENDING', dueDate: '2026-10-20', invoiceUrl: 'https://asaas/i/aberta' }],
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('GET /api/assinaturas/status', () => {

@@ -1,7 +1,7 @@
 ﻿import 'server-only'
 import { prisma } from '../db'
 import { updating } from '../lucid'
-import { PLANOS_POR_TIPO } from './assinatura-regras'
+import { PLANOS_POR_TIPO, promocaoInauguracaoAtiva, PROMO_INAUGURACAO_TRIAL_DIAS } from './assinatura-regras'
 import { codigoPlanoIndividual, limitePlanoIndividual } from '@/lib/freemium'
 import { usoAtualVeterinario } from './cotas-veterinario'
 import { usoMensalPrestador } from './cotas-prestador'
@@ -21,13 +21,20 @@ export type DonoDoLimite = 'veterinario' | 'prestador'
 const findPlan = (vet: ComPlano) =>
   prisma.subscriptionPlan.findUnique({ where: { code: vet.subscriptionPlanCode || 'free' } })
 
+const CODIGOS_INDIVIDUAIS = new Set(['free', 'pro', 'pro_plus', 'vet_starter', 'vet_pro'])
+
 /** Catálogo contratável; códigos legados continuam válidos para acessos existentes. */
 export async function listarPlanosAtivos(tipo?: keyof typeof PLANOS_POR_TIPO) {
   const planos = await prisma.subscriptionPlan.findMany({
     where: { active: 1, code: { in: tipo ? PLANOS_POR_TIPO[tipo] : [...new Set(Object.values(PLANOS_POR_TIPO).flat())] } },
     orderBy: [{ searchPriority: 'asc' }, { priceCents: 'asc' }],
   })
-  return planos.map(plano => ['free', 'pro', 'pro_plus', 'vet_starter', 'vet_pro'].includes(plano.code) ? { ...plano, trialDays: 0 } : plano)
+  const promo = promocaoInauguracaoAtiva()
+  return planos.map(plano => {
+    if (promo && plano.priceCents > 0) return { ...plano, trialDays: PROMO_INAUGURACAO_TRIAL_DIAS }
+    if (CODIGOS_INDIVIDUAIS.has(plano.code)) return { ...plano, trialDays: 0 }
+    return plano
+  })
 }
 
 const saveUsage = (vet: VetUsage, data: Partial<VetUsage>, dono: DonoDoLimite = 'veterinario') => {

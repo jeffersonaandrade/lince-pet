@@ -86,10 +86,10 @@ export function CardPlano({ revisao }: { revisao?: unknown }) {
             <p className="text-sm text-slate-500">
               Você pode aceitar 5 agendamentos por mês gratuitamente. No plano Pro você aceita pedidos sem limite mensal. Pague com Pix, boleto ou cartão na fatura do Asaas.
             </p>
-            {oferta ? <p className="font-semibold text-slate-800">{oferta.name}: {precoMensal(oferta.priceCents)}/mês{status.testeDisponivel && !subscription && oferta.trialDays ? ` após ${oferta.trialDays} dias grátis` : ""}.</p> : <p role="status">Não foi possível carregar o preço do Pro. Atualize a página para contratar.</p>}
+            {oferta ? <p className="font-semibold text-slate-800">{oferta.name}: {precoMensal(oferta.priceCents)}/mês{status.testeDisponivel && oferta.trialDays ? ` após ${(oferta.trialDays ?? 0) >= 85 ? "3 meses grátis" : `${oferta.trialDays} dias grátis`}` : ""}.</p> : <p role="status">Não foi possível carregar o preço do Pro. Atualize a página para contratar.</p>}
             {confirmando && oferta ? <>
-              <ResumoContratacao plano={oferta} testeDisponivel={status.testeDisponivel && !subscription} aceito={aceito} onAceite={setAceito} disabled={enviando} />
-              <button className={botaoPrimario} disabled={enviando || !aceito} onClick={assinar}>{enviando ? "Processando..." : `Confirmar ${oferta.name} — ${precoMensal(oferta.priceCents)}/mês`}</button>
+              <ResumoContratacao plano={oferta} testeDisponivel={Boolean(status.testeDisponivel && oferta.trialDays)} aceito={aceito} onAceite={setAceito} disabled={enviando} />
+              <button className={botaoPrimario} disabled={enviando || !aceito} onClick={assinar}>{enviando ? "Processando..." : status.testeDisponivel && oferta.trialDays ? `Confirmar teste — depois ${precoMensal(oferta.priceCents)}/mês` : `Confirmar ${oferta.name} — ${precoMensal(oferta.priceCents)}/mês`}</button>
               <button type="button" disabled={enviando} onClick={() => { setConfirmando(false); setAceito(false); }}>Voltar</button>
             </> : <button type="button" className={botaoPrimario} disabled={!oferta || enviando} onClick={() => setConfirmando(true)}>Ver e contratar Pro</button>}
           </>
