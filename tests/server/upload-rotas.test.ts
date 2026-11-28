@@ -12,6 +12,7 @@ const prismaMock = vi.hoisted(() => {
     pet: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
     prestador: { findFirst: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
   }
   m.$transaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops))
   return m
@@ -88,6 +89,8 @@ const ctx = <P,>(params: P) => ({ params: Promise.resolve(params) })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubEnv('APP_KEY', 'upload-test-key-only')
+  prismaMock.$queryRaw.mockResolvedValue([{ total: 1, retry_after: 60 }])
   fetchMock.mockReset()
   fetchMock.mockResolvedValue(resposta(200))
   vi.stubGlobal('fetch', fetchMock)

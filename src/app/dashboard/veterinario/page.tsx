@@ -26,6 +26,7 @@ import BloqueiosLista from "@/components/BloqueioAgenda/BloqueiosLista";
 import AnotacaoPrivada from "@/components/AnotacaoPrivada/AnotacaoPrivada";
 import HistoricoAnotacoes from "@/components/AnotacaoPrivada/HistoricoAnotacoes";
 import RegistroClinicoForm from "@/components/Prontuario/RegistroClinicoForm";
+import { atendimentoAtivo } from "@/lib/acesso-prontuario";
 import ProntuarioPet from "@/components/Prontuario/ProntuarioPet";
 import EncaminharModal from "@/components/Encaminhamento/EncaminharModal";
 import PainelRecebidos from "@/components/Encaminhamento/PainelRecebidos";
@@ -1358,7 +1359,7 @@ export default function VeterinarioDashboard() {
                 </div>
               )}
 
-              {!normalizeStatus(selectedEvent.resource?.status).startsWith("cancelad") && selectedEvent.resource?.petId && (
+              {atendimentoAtivo(selectedEvent.resource?.status) && selectedEvent.resource?.petId && (
                 <div className={styles.modalSection}>
                   <ProntuarioPet
                     key={`prontuario-${selectedEvent.id}`}

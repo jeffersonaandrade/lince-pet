@@ -889,6 +889,7 @@ model Encaminhamento {
   destinoClinicaId     String?   @map("destino_clinica_id") @db.Char(36)
   destinoPrestadorId   String?   @map("destino_prestador_id") @db.Char(36)
   motivo               String    @db.Text
+  compartilharProntuario Boolean @default(false) @map("compartilhar_prontuario")
   /// rotina | prioritario
   urgencia             String    @default("rotina") @db.VarChar(20)
   status               String    @default("enviado") @db.VarChar(20)
@@ -915,6 +916,16 @@ model Encaminhamento {
   @@index([destinoClinicaId, status])
   @@index([destinoPrestadorId, status])
   @@map("encaminhamentos")
+}
+
+/// Contadores internos compartilhados entre instâncias; chaves HMAC, sem IP/e-mail em claro.
+model LimiteTentativa {
+  chave String @id @db.VarChar(100)
+  total Int
+  expiraEm DateTime @map("expira_em") @db.Timestamptz(3)
+
+  @@index([expiraEm])
+  @@map("limites_tentativas")
 }
 
 /// Bloqueio da agenda (não altera a grade semanal). `horarios` null = dia inteiro.

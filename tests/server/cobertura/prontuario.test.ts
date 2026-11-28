@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { STATUS_ATENDIMENTO_ATIVO } from '@/lib/acesso-prontuario'
 import type { CurrentUser } from '@/server/auth/session'
 
 const prismaMock = vi.hoisted(() => ({
@@ -168,14 +169,14 @@ describe('assertAcessoProntuario', () => {
     await expect(assertAcessoProntuario(user({ userType: 'tutor' }), 'pet-1')).rejects.toMatchObject({ status: 404 })
   })
 
-  it('prestador sem consulta só entra por encaminhamento enviado/aceito', async () => {
+  it('prestador sem consulta só entra por encaminhamento aceito e atendimento ativo', async () => {
     const prestador = user({ userType: 'prestador', prestador: { id: 'pr-1' } as never })
     prismaMock.pet.findUnique.mockResolvedValueOnce(PET)
     prismaMock.encaminhamento.count.mockResolvedValueOnce(1)
     await expect(assertAcessoProntuario(prestador, 'pet-1')).resolves.toBe(PET)
     expect(prismaMock.agendamento.count).not.toHaveBeenCalled()
     expect(prismaMock.encaminhamento.count).toHaveBeenCalledWith({
-      where: { petId: 'pet-1', status: { in: ['enviado', 'aceito'] }, destinoPrestadorId: 'pr-1' },
+      where: { petId: 'pet-1', status: 'aceito', destinoPrestadorId: 'pr-1', compartilharProntuario: true, agendamentoDestino: { is: { petId: 'pet-1', prestadorId: 'pr-1', endedAt: null, status: { in: STATUS_ATENDIMENTO_ATIVO } } } },
     })
 
     prismaMock.pet.findUnique.mockResolvedValueOnce(PET)
@@ -190,7 +191,7 @@ describe('assertAcessoProntuario', () => {
       assertAcessoProntuario(user({ userType: 'clinica', clinica: { id: 'cli-1' } as never }), 'pet-1')
     ).resolves.toBe(PET)
     expect(prismaMock.agendamento.count).toHaveBeenCalledWith({
-      where: { petId: 'pet-1', status: { notIn: ['cancelado', 'cancelada'] }, clinicaId: 'cli-1' },
+      where: { petId: 'pet-1', status: { in: STATUS_ATENDIMENTO_ATIVO }, endedAt: null, clinicaId: 'cli-1', OR: [{ encaminhamentoOrigem: { is: null } }, { encaminhamentoOrigem: { is: { status: 'aceito' } } }] },
     })
     expect(prismaMock.encaminhamento.count).not.toHaveBeenCalled()
   })

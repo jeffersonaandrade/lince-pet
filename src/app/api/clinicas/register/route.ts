@@ -7,7 +7,7 @@ import { perfilAtendimentoValido } from '@/lib/perfil-atendimento'
 import { ehCelular, ehFixo, telefoneNacional } from '@/utils/formatters'
 
 export const POST = route(async (req) => {
-  limitarTentativas(req, LIMITES.cadastro)
+  await limitarTentativas(req, LIMITES.cadastro)
   const data = (await ApiRequest.from(req)).only([
     'nomeFantasia',
     'razaoSocial',

@@ -22,6 +22,7 @@ import ShareProfileButton from "@/components/ShareProfileButton/ShareProfileButt
 import ViewportDialog from "@/components/ui/ViewportDialog";
 import TutorContact from "@/components/TutorContact/TutorContact";
 import BloqueiosLista from "@/components/BloqueioAgenda/BloqueiosLista";
+import { atendimentoAtivo } from "@/lib/acesso-prontuario";
 import ProntuarioPet from "@/components/Prontuario/ProntuarioPet";
 import EncaminharModal from "@/components/Encaminhamento/EncaminharModal";
 import PainelRecebidos from "@/components/Encaminhamento/PainelRecebidos";
@@ -1287,7 +1288,7 @@ export default function ClinicaDashboard() {
                 </div>
               )}
 
-              {selectedEvent.resource?.petId && !(selectedEvent.resource.status || "").toLowerCase().startsWith("cancelad") && (
+              {selectedEvent.resource?.petId && atendimentoAtivo(selectedEvent.resource.status) && (
                 <div className={styles.modalSection}>
                   <ProntuarioPet
                     key={`prontuario-${selectedEvent.id}`}

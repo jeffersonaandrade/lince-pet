@@ -31,6 +31,34 @@ function load(file, mocks = {}) {
 
 const lucid = { updating: (data) => data, creating: (data) => ({ id: 'dummy-id', ...data }) }
 
+test('conta desativada não recebe token nem acessa sessão existente', async () => {
+  const user = { id: 'audit-user', userType: 'tutor', ativo: 0, email: 'audit@example.invalid', nome: 'Audit', tokenVersion: 0 }
+  let perfilConsultado = false
+  let tokenEmitido = false
+  const prisma = {
+    user: { findUnique: async () => user, findFirst: async () => ({ ...user, password: 'fake-hash' }) },
+    tutor: { findFirst: async () => { perfilConsultado = true; return { id: 'audit-tutor' } } },
+  }
+  const session = load('src/server/auth/session.ts', {
+    '../db': { prisma }, '../http': { HttpError }, '../env': { isProduction: true },
+    './jwt': { AUTH_COOKIE: 'auth_token', verifyToken: async () => ({ userId: user.id, userType: 'tutor', tv: 0 }) },
+    '@/lib/endereco-tutor': {},
+  })
+  const auth = load('src/server/services/auth.ts', {
+    '../db': { prisma }, '../http': { HttpError }, '../lucid': lucid,
+    '../auth/jwt': { generateToken: async () => { tokenEmitido = true; return 'fake-token' } },
+    '../auth/password': { verifyPassword: async () => true },
+    './mail': {}, '../emails/forgot_password': {}, '@/lib/endereco-tutor': {},
+  })
+  await assert.rejects(auth.login(user.email, 'fake-password'), { status: 403 })
+  await assert.rejects(auth.tokenFor(user), { status: 403 })
+  const req = { cookie: () => 'fake-token', header: () => null }
+  await assert.rejects(session.requireUser(req, ['tutor']), { status: 401 })
+  assert.equal(await session.optionalUser(req), null)
+  assert.equal(perfilConsultado, false)
+  assert.equal(tokenEmitido, false)
+})
+
 test('redirecionamentos normalizados continuam na origem do app', () => {
   const { destinoSeguro } = load('src/lib/destino-login.ts')
   for (const input of ['/.//evil.test', '/a/..//evil.test', '/%2e//evil.test', '//evil.test', '/\\evil.test']) {

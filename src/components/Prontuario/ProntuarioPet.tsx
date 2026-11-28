@@ -120,18 +120,29 @@ export default function ProntuarioPet({ petId, petNome, recolhivel = false }: Pr
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!aberto || dados) return;
+    if (!aberto) return;
     let ativo = true;
-    setLoading(true);
-    setErro(null);
-    ProntuarioService.obter(petId)
+    setDados(null);
+    const carregar = () => {
+      setLoading(true);
+      setErro(null);
+      return ProntuarioService.obter(petId)
       .then((d) => ativo && setDados(d))
-      .catch((e) => ativo && setErro(errorMessage(e, "Não foi possível carregar o prontuário.")))
+      .catch((e) => {
+        if (ativo) {
+          setDados(null);
+          setErro(errorMessage(e, "O histórico não está disponível para este atendimento."));
+        }
+      })
       .finally(() => ativo && setLoading(false));
+    };
+    void carregar();
+    const timer = window.setInterval(() => { void carregar(); }, 60_000);
     return () => {
       ativo = false;
+      window.clearInterval(timer);
     };
-  }, [aberto, dados, petId]);
+  }, [aberto, petId]);
 
   const nome = dados?.pet.nome || petNome;
   const peso = dados ? ultimoPeso(dados.consultas) : null;

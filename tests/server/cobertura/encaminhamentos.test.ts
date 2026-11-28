@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { STATUS_ATENDIMENTO_ATIVO } from '@/lib/acesso-prontuario'
 import type { CurrentUser } from '@/server/auth/session'
 
 const prismaMock = vi.hoisted(() => ({
@@ -482,7 +483,7 @@ describe('vincularAgendamento e acesso ao prontuário', () => {
     prismaMock.encaminhamento.count.mockResolvedValueOnce(0)
     await expect(recebeuEncaminhamentoDoPet(VET, 'pet-1')).resolves.toBe(false)
     expect(prismaMock.encaminhamento.count).toHaveBeenCalledWith({
-      where: { petId: 'pet-1', status: { in: ['enviado', 'aceito'] }, destinoVeterinarioId: 'vet-1' },
+      where: { petId: 'pet-1', status: 'aceito', destinoVeterinarioId: 'vet-1', agendamentoDestino: { is: { petId: 'pet-1', veterinarioId: 'vet-1', endedAt: null, status: { in: STATUS_ATENDIMENTO_ATIVO } } } },
     })
   })
 })

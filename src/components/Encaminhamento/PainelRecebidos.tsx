@@ -82,7 +82,7 @@ function ItemRecebido({ item, onAtualizado }: { item: Encaminhamento; onAtualiza
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {item.pet && item.status !== "recusado" ? (
+          {item.pet && item.pode_ver_prontuario === true ? (
             <button className={botaoSecundario} onClick={() => setVerProntuario(!verProntuario)}>
               {verProntuario ? "Ocultar prontuário" : "Ver prontuário"}
             </button>
@@ -105,7 +105,12 @@ function ItemRecebido({ item, onAtualizado }: { item: Encaminhamento; onAtualiza
       )}
 
       {erro ? <Alerta>{erro}</Alerta> : null}
-      {verProntuario && item.pet ? <ProntuarioPet petId={item.pet.id} petNome={item.pet.nome} /> : null}
+      {!item.pode_ver_prontuario && item.status !== "recusado" ? (
+        <p className="text-xs text-slate-500">{item.destino.tipo === "prestador" && !item.compartilhar_prontuario
+          ? "O profissional de origem não autorizou o compartilhamento do histórico."
+          : "O histórico fica disponível após o aceite e o agendamento vinculado, enquanto o atendimento estiver ativo."}</p>
+      ) : null}
+      {verProntuario && item.pet && item.pode_ver_prontuario === true ? <ProntuarioPet petId={item.pet.id} petNome={item.pet.nome} /> : null}
     </li>
   );
 }
@@ -131,6 +136,13 @@ export default function PainelRecebidos() {
 
   useEffect(() => {
     carregar();
+    const timer = window.setInterval(() => { void carregar(); }, 60_000);
+    const aoFocar = () => { void carregar(); };
+    window.addEventListener("focus", aoFocar);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", aoFocar);
+    };
   }, [carregar]);
 
   const atualizar = (novo: Encaminhamento) => setLista((atual) => atual.map((e) => (e.id === novo.id ? novo : e)));
@@ -142,6 +154,7 @@ export default function PainelRecebidos() {
       <div className="flex items-center gap-2">
         <Send size={18} className="text-orange-500" />
         <h3 className="text-lg font-bold text-slate-800">Encaminhamentos recebidos</h3>
+        <button type="button" className={botaoSecundario} onClick={() => { void carregar(); }} disabled={carregando}>Atualizar</button>
         {novos > 0 ? <span className="rounded-full bg-orange-500 px-2 py-0.5 text-xs font-bold text-white">{novos}</span> : null}
       </div>
       <div className="flex gap-2">
