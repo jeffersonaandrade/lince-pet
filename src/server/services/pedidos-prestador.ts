@@ -209,8 +209,7 @@ const camposDoPeriodo = (p: Periodo) => ({
   fimEm: p.fim.toUTC().toJSDate(),
   dataConsulta: p.inicio.toISODate()!,
   horarioConsulta: hhmm(p.inicio),
-  // Lucid grava sem ms; com ms o MySQL arredondaria para o dia seguinte.
-  startCodeExpiresAt: p.inicio.endOf('day').set({ millisecond: 0 }).toJSDate(),
+  startCodeExpiresAt: null,
 })
 
 const precoDo = (preco: unknown, modalidade: Modalidade, p: Periodo) =>
@@ -436,9 +435,8 @@ export async function iniciarPedido(prestadorId: string, id: string, code: unkno
     if (tentativas >= MAX_TENTATIVAS_CODIGO) {
       throw erro('Muitas tentativas inválidas. Peça ao tutor para remarcar o pedido.')
     }
-    if (!pedido.startCode || !pedido.startCodeExpiresAt) throw erro('Este pedido não possui código ativo')
+    if (!pedido.startCode) throw erro('Este pedido não possui código ativo')
     const agora = new Date()
-    if (agora > pedido.startCodeExpiresAt) throw erro('Código expirado')
     if (code !== pedido.startCode) {
       await tx.agendamento.update({ where: { id }, data: updating({ startCodeAttempts: tentativas + 1 }) })
       // Não lançar dentro da transação: o contador precisa ser commitado.

@@ -34,10 +34,10 @@ export const PATCH = route<{ id: string }>(async (req, { id }) => {
       }
 
       const now = new Date()
-      if (!agendamento.startCode || !agendamento.startCodeExpiresAt) {
+      // A validade temporal legada não restringe mais o código de início.
+      if (!agendamento.startCode) {
         return badRequest({ message: 'Este agendamento não possui código ativo' })
       }
-      if (now > agendamento.startCodeExpiresAt) return badRequest({ message: 'Código expirado' })
       if (code !== agendamento.startCode) {
         await tx.agendamento.updateMany({
           where: { id: agendamento.id, startCodeUsedAt: null },
@@ -53,7 +53,6 @@ export const PATCH = route<{ id: string }>(async (req, { id }) => {
           startCodeAttempts: { lt: MAX_ATTEMPTS },
           startCodeUsedAt: null,
           startCode: code,
-          startCodeExpiresAt: { gte: now },
           status: { in: ['pendente', 'confirmado'] },
         },
         data: updating({ startCodeUsedAt: now, startedAt: now, status }),

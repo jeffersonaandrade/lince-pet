@@ -307,19 +307,17 @@ describe('iniciarPedido (código de início)', () => {
     expect(prismaMock.agendamento.update).not.toHaveBeenCalled()
   })
 
-  it('pedido sem código ativo ou sem validade é recusado', async () => {
+  it('pedido sem código ativo é recusado', async () => {
     prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido({ status: 'confirmado', startCode: null }))
-    expect((await erroDe(iniciarPedido('pr-1', 'ped-1', '123456')))!.message).toBe('Este pedido não possui código ativo')
-    prismaMock.agendamento.findFirst.mockResolvedValueOnce(pedido({ status: 'confirmado', startCodeExpiresAt: null }))
     expect((await erroDe(iniciarPedido('pr-1', 'ped-1', '123456')))!.message).toBe('Este pedido não possui código ativo')
   })
 
-  it('código expirado é recusado', async () => {
+  it.each([null, new Date('2026-10-09T11:59:59Z')])('código inicia mesmo com validade legada %s', async (startCodeExpiresAt) => {
     prismaMock.agendamento.findFirst.mockResolvedValueOnce(
-      pedido({ status: 'confirmado', startCodeExpiresAt: new Date('2026-10-09T11:59:59Z') })
+      pedido({ status: 'confirmado', startCodeExpiresAt })
     )
-    const e = await erroDe(iniciarPedido('pr-1', 'ped-1', '123456'))
-    expect(e!.message).toBe('Código expirado')
+    const resultado = await iniciarPedido('pr-1', 'ped-1', '123456')
+    expect(resultado.status).toBe('em andamento')
   })
 
   it('código errado incrementa as tentativas e responde 400', async () => {

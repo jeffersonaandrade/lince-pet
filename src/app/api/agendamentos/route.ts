@@ -242,12 +242,10 @@ export const POST = route(async (req) => {
 
     try {
       const startCode = randomInt(100000, 999999).toString()
-      // Lucid grava 'yyyy-MM-dd HH:mm:ss' (sem ms); com ms o MySQL arredondaria para o dia seguinte.
-      const expiresAt = dataConsulta.endOf('day').set({ millisecond: 0 }).toJSDate()
-      agendamento = { ...agendamento, startCode, startCodeExpiresAt: expiresAt, startCodeAttempts: 0 }
+      agendamento = { ...agendamento, startCode, startCodeExpiresAt: null, startCodeAttempts: 0 }
       await prisma.agendamento.update({
         where: { id: agendamento.id },
-        data: updating({ startCode, startCodeExpiresAt: expiresAt, startCodeAttempts: 0 }),
+        data: updating({ startCode, startCodeExpiresAt: null, startCodeAttempts: 0 }),
       })
     } catch (e) {
       console.error('Erro ao gerar/salvar start_code do agendamento:', e)

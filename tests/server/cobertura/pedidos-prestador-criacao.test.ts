@@ -289,7 +289,7 @@ describe('criarPedido', () => {
     expect(data.startCode).toMatch(/^\d{6}$/)
     expect(data.inicioEm.toISOString()).toBe('2026-10-20T13:00:00.000Z')
     expect(data.fimEm.toISOString()).toBe('2026-10-20T14:00:00.000Z')
-    expect(data.startCodeExpiresAt.toISOString()).toBe('2026-10-21T02:59:59.000Z')
+    expect(data.startCodeExpiresAt).toBeNull()
     expect(data.id).toBeTruthy()
 
     expect(cotas.conferirPendentes).toHaveBeenCalledWith(prismaMock, 'pr-1', 't1')
