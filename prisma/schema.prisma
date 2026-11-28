@@ -321,6 +321,8 @@ model Prestador {
   atendeDomicilio            Int       @default(1) @map("atende_domicilio") @db.SmallInt
   atendeLocalProprio         Int       @default(0) @map("atende_local_proprio") @db.SmallInt
   raioKm                     Int?      @map("raio_km")
+  /// Buffer antes/depois de pedido a domicílio (minutos), igual ao veterinário.
+  deslocamentoMin            Int       @default(40) @map("deslocamento_min")
   /// { "1": ["08:00", "18:00"], ... } (0=domingo); dia ausente = não atende
   horarios                   Json?
   onboardingStep             Int       @default(1) @map("onboarding_step")

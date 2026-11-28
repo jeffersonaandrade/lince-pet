@@ -36,6 +36,7 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
     cidade: e.cidade || "",
     estado: e.estado || "",
     raio_km: perfil.raio_km ? String(perfil.raio_km) : "",
+    deslocamento_min: String(perfil.deslocamento_min ?? 40),
   });
   const [domicilio, setDomicilio] = useState(perfil.atende_domicilio);
   const [localProprio, setLocalProprio] = useState(perfil.atende_local_proprio);
@@ -68,11 +69,16 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
     setErro(null);
     try {
       await PrestadoresService.salvarEndereco({
-        ...form,
+        cep: form.cep,
+        rua: form.rua,
+        numero: form.numero,
+        bairro: form.bairro,
+        cidade: form.cidade,
         estado: form.estado.toUpperCase(),
         raio_km: domicilio && form.raio_km ? Number(form.raio_km) : null,
         atende_domicilio: domicilio,
         atende_local_proprio: localProprio,
+        ...(domicilio ? { deslocamento_min: Number(form.deslocamento_min) } : {}),
       });
       onSalvo();
     } catch (err) {
@@ -120,9 +126,15 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
           <span className="text-sm text-slate-700">Na casa do tutor (domicílio)</span>
         </label>
         {domicilio ? (
-          <div className="pl-7 sm:max-w-xs">
+          <div className="flex flex-col gap-4 pl-7 sm:max-w-sm">
             <Campo label="Raio de atendimento (km)" dica="Opcional">
               <Entrada name="raio_km" type="number" min={1} max={200} value={form.raio_km} onChange={alterar} />
+            </Campo>
+            <Campo
+              label="Deslocamento entre atendimentos (min)"
+              dica="Reservado antes e depois do serviço a domicílio (0 a 240). Entre dois pedidos usamos o maior intervalo, sem somar."
+            >
+              <Entrada name="deslocamento_min" type="number" required min={0} max={240} value={form.deslocamento_min} onChange={alterar} />
             </Campo>
           </div>
         ) : null}

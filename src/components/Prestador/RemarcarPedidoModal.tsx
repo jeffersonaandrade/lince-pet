@@ -10,13 +10,14 @@ type Props = {
   prestadorId: string;
   servicoId: string;
   modalidade: "duracao" | "periodo";
+  local?: "domicilio" | "local_proprio";
   onFechar: () => void;
   onRemarcado: () => void;
 };
 
 const hoje = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export function RemarcarPedidoModal({ pedidoId, prestadorId, servicoId, modalidade, onFechar, onRemarcado }: Props) {
+export function RemarcarPedidoModal({ pedidoId, prestadorId, servicoId, modalidade, local = "domicilio", onFechar, onRemarcado }: Props) {
   const [data, setData] = useState("");
   const [horario, setHorario] = useState("");
   const [dataFim, setDataFim] = useState("");
@@ -31,14 +32,14 @@ export function RemarcarPedidoModal({ pedidoId, prestadorId, servicoId, modalida
     let ativo = true;
     setCarregando(true);
     setHorario("");
-    PrestadoresService.disponibilidade(prestadorId, servicoId, data)
+    PrestadoresService.disponibilidade(prestadorId, servicoId, data, local)
       .then((r) => ativo && setHorarios(r.horarios))
       .catch(() => ativo && setHorarios([]))
       .finally(() => ativo && setCarregando(false));
     return () => {
       ativo = false;
     };
-  }, [data, prestadorId, servicoId]);
+  }, [data, prestadorId, servicoId, local]);
 
   const periodo = modalidade === "periodo";
   const completo = data && horario && (!periodo || (dataFim && horarioFim));

@@ -111,6 +111,7 @@ export const passo1Validator = vine.compile(
     atende_domicilio: vine.boolean(),
     atende_local_proprio: vine.boolean(),
     raio_km: vine.number().withoutDecimals().min(1).max(200).optional().nullable(),
+    deslocamento_min: vine.number().withoutDecimals().min(0).max(240).optional(),
   })
 )
 
@@ -183,6 +184,9 @@ export async function salvarPasso1(p: PrestadorComTipo, body: unknown) {
         atendeDomicilio: d.atende_domicilio ? 1 : 0,
         atendeLocalProprio: d.atende_local_proprio ? 1 : 0,
         raioKm: d.raio_km ?? null,
+        ...(d.atende_domicilio
+          ? { deslocamentoMin: d.deslocamento_min ?? p.deslocamentoMin ?? 40 }
+          : {}),
         onboardingStep: avancar(p, 1),
       }),
     }),
@@ -271,6 +275,7 @@ export function serializePrestadorPublico(p: PrestadorPublico) {
     atende_domicilio: Boolean(p.atendeDomicilio),
     atende_local_proprio: Boolean(p.atendeLocalProprio),
     raio_km: p.raioKm,
+    deslocamento_min: p.deslocamentoMin,
     horarios: (p.horarios as Record<string, [string, string]> | null) || {},
     servicos: p.servicos.map(serializeServico),
     preco_a_partir: p.servicos.length ? Math.min(...p.servicos.map((s) => Number(s.preco))) : null,
@@ -334,6 +339,7 @@ export async function perfilDoPrestador(p: PrestadorComTipo) {
     atende_domicilio: Boolean(p.atendeDomicilio),
     atende_local_proprio: Boolean(p.atendeLocalProprio),
     raio_km: p.raioKm,
+    deslocamento_min: p.deslocamentoMin,
     horarios: (p.horarios as Record<string, [string, string]> | null) || {},
     subscription_plan_code: p.subscriptionPlanCode,
     endereco: {

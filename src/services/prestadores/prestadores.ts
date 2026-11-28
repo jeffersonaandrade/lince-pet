@@ -17,6 +17,7 @@ export type PrestadorPublico = {
   atende_domicilio: boolean;
   atende_local_proprio: boolean;
   raio_km: number | null;
+  deslocamento_min?: number;
   horarios: Grade;
   servicos: Servico[];
   preco_a_partir: number | null;
@@ -37,6 +38,7 @@ export type PerfilPrestador = {
   atende_domicilio: boolean;
   atende_local_proprio: boolean;
   raio_km: number | null;
+  deslocamento_min: number;
   horarios: Grade;
   subscription_plan_code: string;
   endereco: {
@@ -129,6 +131,7 @@ export const PrestadoresService = {
     atende_domicilio: boolean;
     atende_local_proprio: boolean;
     raio_km?: number | null;
+    deslocamento_min?: number;
   }) {
     return (await api.post("/prestadores/onboarding/passo1", data)).data;
   },
@@ -157,8 +160,8 @@ export const PrestadoresService = {
     return (await api.get(`/prestadores/${id}`)).data.data;
   },
 
-  async disponibilidade(id: string, servicoId: string, data: string) {
-    const res = await api.get(`/prestadores/${id}/disponibilidade`, { params: { servico_id: servicoId, data } });
+  async disponibilidade(id: string, servicoId: string, data: string, local: "domicilio" | "local_proprio" = "domicilio") {
+    const res = await api.get(`/prestadores/${id}/disponibilidade`, { params: { servico_id: servicoId, data, local } });
     return res.data.data as { data: string; modalidade: Modalidade; faixa: [string, string] | null; horarios: string[] };
   },
 

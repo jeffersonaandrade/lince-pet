@@ -211,6 +211,7 @@ export function AppointmentItem({ agendamento, onCancel, onReschedule, onChanged
           prestadorId={prestador.id}
           servicoId={prestador.servico_id}
           modalidade={prestador.modalidade}
+          local={agendamento.local_nome === "Domicílio do tutor" ? "domicilio" : "local_proprio"}
           onFechar={() => setRemarcando(false)}
           onRemarcado={() => {
             setRemarcando(false);
