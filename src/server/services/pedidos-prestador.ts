@@ -291,7 +291,7 @@ export async function criarPedido(tutor: { id: string; user: Usuario }, prestado
         localBairro: d.local === 'domicilio' ? tutor.user?.bairro?.trim() || null : null,
         startCode: randomInt(100000, 999999).toString(),
         startCodeAttempts: 0,
-        duracaoMin,
+        ...(duracaoMin != null ? { duracaoMin } : {}),
         deslocamentoMin,
         ...camposDoPeriodo(periodo),
       }),

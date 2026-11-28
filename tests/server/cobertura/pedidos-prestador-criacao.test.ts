@@ -553,7 +553,10 @@ describe('remarcarPedido', () => {
     const r = await remarcarPedido('t1', 'ped-1', { data: '2026-10-21', horario: '09:00' })
 
     expect(prismaMock.agendamento.findFirst.mock.calls[0][0].where).toEqual({ id: 'ped-1', tutorId: 't1', prestadorId: { not: null } })
-    expect(prismaMock.agendamento.findMany.mock.calls.some((c: unknown[]) => c[0]?.where?.id?.not === 'ped-1')).toBe(true)
+    expect(prismaMock.agendamento.findMany.mock.calls.some((c) => {
+      const where = (c[0] as { where?: { id?: { not?: string } } } | undefined)?.where
+      return where?.id?.not === 'ped-1'
+    })).toBe(true)
     const { data } = prismaMock.agendamento.update.mock.calls[0][0]
     expect(data).toMatchObject({
       status: 'pendente',
