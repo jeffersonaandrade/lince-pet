@@ -100,6 +100,7 @@ beforeEach(() => {
   prismaMock.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prismaMock))
   prismaMock.pet.findFirst.mockResolvedValue({ id: 'p1', nome: 'Rex', especie: 'Cão', raca: null })
   prismaMock.bloqueioAgenda.findMany.mockResolvedValue([])
+  prismaMock.agendamento.findMany.mockResolvedValue([])
   prismaMock.agendamento.findFirst.mockResolvedValue(null)
   prismaMock.agendamento.count.mockResolvedValue(0)
   prismaMock.prestador.findUniqueOrThrow.mockResolvedValue({ id: 'pr-tosador', subscriptionPlanCode: 'free' })
