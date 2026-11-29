@@ -448,7 +448,7 @@ describe('buscarPrestadores', () => {
     prismaMock.prestador.findMany.mockResolvedValueOnce([publico()])
     const r = await buscarPrestadores({})
     const args = prismaMock.prestador.findMany.mock.calls[0][0]
-    expect(args.where).toEqual({ onboardingComplete: 1, user: { ativo: 1 } })
+    expect(args.where).toEqual({ onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } })
     expect(args.orderBy).toEqual({ createdAt: 'desc' })
     expect(args.include).toMatchObject({ servicos: { where: { ativo: 1 }, orderBy: { preco: 'asc' } } })
     expect(r).toHaveLength(1)
@@ -460,7 +460,7 @@ describe('buscarPrestadores', () => {
     await buscarPrestadores({ tipo: 'passeador', cidade: 'reci', estado: 'pe', search: 'bia' })
     expect(prismaMock.prestador.findMany.mock.calls[0][0].where).toEqual({
       onboardingComplete: 1,
-      user: { ativo: 1, cidade: { contains: 'reci', mode: 'insensitive' }, estado: 'PE' },
+      user: { ativo: 1, isTestAccount: false, cidade: { contains: 'reci', mode: 'insensitive' }, estado: 'PE' },
       tipoServico: { slug: 'passeador' },
       OR: [
         { bio: { contains: 'bia', mode: 'insensitive' } },
@@ -477,7 +477,7 @@ describe('obterPrestadorPublico', () => {
     const e = await erroDe(obterPrestadorPublico('pr-x'))
     expect(e!.status).toBe(404)
     expect(e!.message).toBe('Profissional não encontrado')
-    expect(prismaMock.prestador.findFirst.mock.calls[0][0].where).toEqual({ id: 'pr-x', onboardingComplete: 1, user: { ativo: 1 } })
+    expect(prismaMock.prestador.findFirst.mock.calls[0][0].where).toEqual({ id: 'pr-x', onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } })
     expect(canCreateAppointment).not.toHaveBeenCalled()
   })
 

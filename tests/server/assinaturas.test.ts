@@ -25,7 +25,7 @@ vi.mock('@/server/services/asaas-cancelamentos', async importOriginal => ({
   ...await importOriginal<typeof import('@/server/services/asaas-cancelamentos')>(), ...conciliacao,
 }))
 
-import { cancelarAssinaturas, contratarPlano, trocarPlano } from '@/server/services/assinaturas'
+import { cancelarAssinaturas, contratarPlano, continuarAposTrial, trocarPlano } from '@/server/services/assinaturas'
 import { assinanteDe } from '@/server/services/assinante'
 
 const asaas = {
@@ -96,13 +96,28 @@ describe('contratar plano', () => {
     expect(r).toMatchObject({ emTeste: false, checkoutUrl: 'https://asaas/i/1' })
   })
 
-  it('promoção de inauguração: primeira assinatura paga de vet ganha 90 dias de teste', async () => {
+  it('promoção: ativa 90 dias locais sem criar assinatura nem cobrança no Asaas', async () => {
     vi.setSystemTime(new Date('2026-11-28T12:00:00-03:00'))
     const r = await contratarPlano(vet(), 'vet_pro', fabrica)
-    expect(asaas.createSubscription.mock.calls[0][0].nextDueDate).toBe('2027-02-26')
-    expect(prismaMock.subscription.create.mock.calls[0][0].data).toMatchObject({ status: 'active' })
+    expect(asaas.createSubscription).not.toHaveBeenCalled()
+    expect(asaas.ensureCustomerForVeterinario).not.toHaveBeenCalled()
+    expect(prismaMock.subscription.create.mock.calls[0][0].data).toMatchObject({ status: 'active', billingType: null, trialEnd: new Date('2027-02-27T02:59:59.999Z') })
     expect(prismaMock.veterinario.update.mock.calls[0][0].data.subscriptionPlanCode).toBe('vet_pro')
     expect(r).toMatchObject({ emTeste: true, checkoutUrl: null, primeiraFatura: '2027-02-26' })
+  })
+
+  it('Free criado durante a campanha pode ativar o trial depois do encerramento', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ createdAt: new Date('2026-11-29T22:00:00-03:00') })
+    const r = await contratarPlano(vet(), 'vet_pro', fabrica)
+    expect(asaas.createSubscription).not.toHaveBeenCalled()
+    expect(r).toMatchObject({ emTeste: true, primeiraFatura: '2027-03-01' })
+  })
+
+  it('cadastro Free depois do fim da promoção não recebe os 90 dias', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ createdAt: new Date('2026-11-30T00:00:00-03:00') })
+    const r = await contratarPlano(vet(), 'vet_pro', fabrica)
+    expect(asaas.createSubscription).toHaveBeenCalled()
+    expect(r.emTeste).toBe(false)
   })
 
   it('quem já assinou antes não tem teste: fica pendente e o plano não muda', async () => {
@@ -207,7 +222,54 @@ describe('contratar plano', () => {
   })
 })
 
+describe('continuidade do trial', () => {
+  const trial = {
+    id: 'trial-1', veterinarioId: 'vet-1', clinicaId: null, prestadorId: null,
+    planId: 'p-1', asaasSubscriptionId: null, asaasCustomerId: 'cus_1', status: 'active',
+    trialEnd: new Date('2027-02-28T02:59:59.999Z'),
+    plan: { ...PLANO_VET, trialDays: 0 },
+  }
+
+  beforeEach(() => vi.setSystemTime(new Date('2027-02-27T12:00:00-03:00')))
+
+  it('só cria a recorrência Asaas com aceite explícito no último dia e vence depois do trial', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValueOnce(trial).mockResolvedValueOnce(null)
+    const r = await continuarAposTrial(vet('vet_pro'), { subscriptionId: trial.id, valorConfirmadoCentavos: 5990, aceite: true }, fabrica)
+    expect(asaas.createSubscription).toHaveBeenCalledWith(expect.objectContaining({
+      customerId: 'cus_1', billingType: 'UNDEFINED', value: 59.9, cycle: 'MONTHLY', nextDueDate: '2027-02-28',
+    }))
+    expect(prismaMock.subscription.create.mock.calls.at(-1)?.[0].data).toMatchObject({ status: 'pending', trialEnd: null, asaasSubscriptionId: 'sub_asaas_1' })
+    expect(r).toMatchObject({ emTeste: false, primeiraFatura: '2027-02-28' })
+  })
+
+  it('recusa opt-in antes do último dia e não chama o Asaas', async () => {
+    vi.setSystemTime(new Date('2027-02-26T12:00:00-03:00'))
+    prismaMock.subscription.findFirst.mockResolvedValueOnce(trial)
+    await expect(continuarAposTrial(vet('vet_pro'), { subscriptionId: trial.id, valorConfirmadoCentavos: 5990, aceite: true }, fabrica)).rejects.toMatchObject({ status: 409 })
+    expect(asaas.createSubscription).not.toHaveBeenCalled()
+  })
+
+  it('sem aceite no último dia não cria assinatura recorrente', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValueOnce(trial)
+    await expect(continuarAposTrial(vet('vet_pro'), { subscriptionId: trial.id, valorConfirmadoCentavos: 5990, aceite: false }, fabrica)).rejects.toMatchObject({ status: 422 })
+    expect(asaas.createSubscription).not.toHaveBeenCalled()
+  })
+})
+
 describe('trocar plano', () => {
+  it('converte Free escolhido na campanha em trial Pro mesmo após o prazo e encerra o registro Free', async () => {
+    prismaMock.subscription.findUnique.mockResolvedValue({ ...atual, planId: 'p-free', asaasSubscriptionId: null, status: 'active' })
+    prismaMock.subscription.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'free-1' }])
+    prismaMock.subscription.findFirst.mockResolvedValue({ createdAt: new Date('2026-11-29T20:00:00-03:00') })
+    prismaMock.subscriptionPlan.findUnique.mockResolvedValue(PLANO_VET)
+    const r = await trocarPlano(vet('free'), 'sub-1', 'vet_pro', fabrica, { valorConfirmadoCentavos: 5990, aceite: true })
+    expect(asaas.createSubscription).not.toHaveBeenCalled()
+    expect(prismaMock.subscription.create.mock.calls[0][0].data).toMatchObject({ status: 'active', trialEnd: expect.any(Date) })
+    expect(prismaMock.subscription.create.mock.calls[0][0].data.asaasSubscriptionId ?? null).toBeNull()
+    expect(prismaMock.subscription.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['free-1'] } } }))
+    expect(r.emTeste).toBe(true)
+  })
+
   const atual = { id: 'sub-1', veterinarioId: 'vet-1', clinicaId: null, prestadorId: null, status: 'active', asaasCustomerId: 'cus_1' }
 
   it('sem planCode: 400', async () => {

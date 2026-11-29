@@ -7,7 +7,7 @@ const prismaMock = vi.hoisted(() => ({
   agendamento: { count: vi.fn().mockResolvedValue(3) },
   asaasCancelamento: { findFirst: vi.fn() },
   subscriptionPlan: { findUnique: vi.fn() },
-  subscription: { findMany: vi.fn(), count: vi.fn() },
+  subscription: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
 }))
 vi.mock('@/server/db', () => ({ prisma: prismaMock }))
 
@@ -60,9 +60,10 @@ beforeEach(() => {
   }
   prismaMock.subscriptionPlan.findUnique.mockResolvedValue({ code: 'vet_starter', monthlyAppointmentLimit: null })
   prismaMock.subscription.findMany.mockResolvedValue([])
+  prismaMock.subscription.findFirst.mockResolvedValue(null)
   prismaMock.subscription.count.mockResolvedValue(0)
   asaasFake.getSubscriptionPayments.mockResolvedValue({
-    data: [{ status: 'PENDING', dueDate: '2026-10-20', invoiceUrl: 'https://asaas/i/aberta' }],
+    data: [{ status: 'PENDING', dueDate: '2026-10-20', invoiceUrl: 'https://asaas.com/i/aberta' }],
   })
 })
 
@@ -95,7 +96,7 @@ describe('GET /api/assinaturas/status', () => {
     prismaMock.subscription.findMany.mockResolvedValue([sub({ status: 'active', trialEnd: FUTURO })])
     prismaMock.subscription.count.mockResolvedValue(1)
     const body = await status()
-    expect(body).toMatchObject({ statusLabel: 'ativa', emTeste: true, testeDisponivel: false, checkoutUrl: null })
+    expect(body).toMatchObject({ statusLabel: 'ativa', emTeste: true, testeDisponivel: false, checkoutUrl: 'https://asaas.com/i/aberta?autoRedirect=true' })
     expect(new Date(body.trialEnd).getTime()).toBe(FUTURO.getTime())
   })
 
@@ -112,23 +113,23 @@ describe('GET /api/assinaturas/status', () => {
     ])
     const body = await status()
     expect(body.subscription.id).toBe('sub-1')
-    expect(body).toMatchObject({ statusLabel: 'ativa', pendingPlanId: 'p-2', checkoutUrl: 'https://asaas/i/aberta' })
+    expect(body).toMatchObject({ statusLabel: 'ativa', pendingPlanId: 'p-2', checkoutUrl: 'https://asaas.com/i/aberta?autoRedirect=true' })
     expect(asaasFake.getSubscriptionPayments).toHaveBeenCalledWith('sub_nova')
   })
 
   it('primeira contratação sem teste: pendente com link para pagar', async () => {
     prismaMock.subscription.findMany.mockResolvedValue([sub({ status: 'pending' })])
     const body = await status()
-    expect(body).toMatchObject({ statusLabel: 'pendente', pendingPlanId: null, checkoutUrl: 'https://asaas/i/aberta' })
+    expect(body).toMatchObject({ statusLabel: 'pendente', pendingPlanId: null, checkoutUrl: 'https://asaas.com/i/aberta?autoRedirect=true' })
   })
 
   it('inadimplente: rótulo e link da fatura vencida', async () => {
     prismaMock.subscription.findMany.mockResolvedValue([sub({ status: 'past_due' })])
     asaasFake.getSubscriptionPayments.mockResolvedValue({
-      data: [{ status: 'OVERDUE', dueDate: '2026-09-09', invoiceUrl: 'https://asaas/i/vencida' }],
+      data: [{ status: 'OVERDUE', dueDate: '2026-09-09', invoiceUrl: 'https://asaas.com/i/vencida' }],
     })
     const body = await status()
-    expect(body).toMatchObject({ statusLabel: 'inadimplente', checkoutUrl: 'https://asaas/i/vencida' })
+    expect(body).toMatchObject({ statusLabel: 'inadimplente', checkoutUrl: 'https://asaas.com/i/vencida?autoRedirect=true' })
   })
 
   it('só canceladas: mostra a mais recente como cancelada, sem link', async () => {

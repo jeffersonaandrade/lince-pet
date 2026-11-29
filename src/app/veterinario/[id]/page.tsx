@@ -606,11 +606,13 @@ export default function VeterinarioProfile() {
                   </div>
 
                   <div className={styles.ratingContainer}>
-                    <div className={styles.runningRating}>
-                      <Star size={18} fill="#fbbf24" color="#fbbf24" style={{ marginTop: '-2px' }} />
-                      <span className={styles.ratingValue}>{Number(veterinario.rating).toFixed(1)}</span>
-                    </div>
-                    <span className={styles.reviewCountLabel}>({veterinario.totalReviews} avaliações)</span>
+                    {veterinario.totalReviews > 0 ? <>
+                      <div className={styles.runningRating}>
+                        <Star size={18} fill="#fbbf24" color="#fbbf24" style={{ marginTop: '-2px' }} />
+                        <span className={styles.ratingValue}>{Number(veterinario.rating).toFixed(1)}</span>
+                      </div>
+                      <span className={styles.reviewCountLabel}>({veterinario.totalReviews} avaliações)</span>
+                    </> : <span className={styles.reviewCountLabel}>Nova — sem avaliações</span>}
                   </div>
                 </div>
                 <div className={styles.actions}>
@@ -767,9 +769,11 @@ export default function VeterinarioProfile() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                   <h2>Avaliações</h2>
                   <div className={styles.ratingRow}>
-                    <Star size={20} fill="#fab005" color="#fab005" />
-                    <span style={{ fontSize: '1.2rem' }}>{Number(veterinario.rating).toFixed(1)}</span>
-                    <span className={styles.reviewCount}>({veterinario.totalReviews} avaliações)</span>
+                    {veterinario.totalReviews > 0 ? <>
+                      <Star size={20} fill="#fab005" color="#fab005" />
+                      <span style={{ fontSize: '1.2rem' }}>{Number(veterinario.rating).toFixed(1)}</span>
+                      <span className={styles.reviewCount}>({veterinario.totalReviews} avaliações)</span>
+                    </> : <span className={styles.reviewCount}>Nova — sem avaliações</span>}
                   </div>
                 </div>
 

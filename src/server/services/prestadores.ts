@@ -287,6 +287,7 @@ export async function buscarPrestadores(filtros: FiltrosBusca) {
     onboardingComplete: 1,
     user: {
       ativo: 1,
+      isTestAccount: false,
       ...(filtros.cidade ? { cidade: { contains: filtros.cidade, mode: 'insensitive' } } : {}),
       ...(filtros.estado ? { estado: filtros.estado.toUpperCase() } : {}),
     },
@@ -307,7 +308,7 @@ export async function buscarPrestadores(filtros: FiltrosBusca) {
 
 export async function obterPrestadorPublico(id: string) {
   const p = await prisma.prestador.findFirst({
-    where: { id, onboardingComplete: 1, user: { ativo: 1 } },
+    where: { id, onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } },
     include: includePublico,
   })
   if (!p) throw new HttpError(404, { message: 'Profissional não encontrado' })

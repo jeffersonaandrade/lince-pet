@@ -20,7 +20,7 @@ export const GET = route(async (req) => {
   if (plano) AND.push({ clinicaPlanos: { some: { plano: { name: like(plano) } } } })
 
   const clinicas = await prisma.clinica.findMany({
-    where: { AND },
+    where: { AND, user: { is: { isTestAccount: false } } },
     include: {
       user: true,
       clinicaPlanos: { include: { plano: true } },

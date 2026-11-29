@@ -14,13 +14,19 @@ import {
 export const GET = route<{ id: string }>(async (_req, { id }) => {
   try {
     const clinica = await prisma.clinica.findFirst({
-      where: { id },
+      where: { id, user: { is: { isTestAccount: false } } },
       include: {
         user: true,
         clinicaPlanos: { include: { plano: true } },
         avaliacoes: { where: { estrelasClinica: { not: null } } },
         veterinarioClinicas: {
-          where: { status: 'aceito', veterinario: { crmvStatus: APROVADO } },
+          where: {
+            status: 'aceito',
+            veterinario: {
+              crmvStatus: APROVADO,
+              user: { is: { isTestAccount: false } },
+            },
+          },
           include: {
             veterinario: {
               include: { user: true, avaliacoes: true, enderecos: { where: { clinicaId: id } } },

@@ -20,12 +20,24 @@ export const PROMO_INAUGURACAO_INICIO = DateTime.fromObject(
   { zone: 'America/Sao_Paulo' },
 )
 export const PROMO_INAUGURACAO_FIM = DateTime.fromObject(
-  { year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59 },
+  { year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59, millisecond: 999 },
   { zone: 'America/Sao_Paulo' },
 )
 
 export function promocaoInauguracaoAtiva(agora: DateTime = DateTime.now().setZone('America/Sao_Paulo')) {
   return agora >= PROMO_INAUGURACAO_INICIO && agora <= PROMO_INAUGURACAO_FIM
+}
+
+/** Contas Free criadas durante a campanha mantêm o direito de ativar o trial depois do encerramento. */
+export function contaCriadaDurantePromocao(criadoEm: Date | null | undefined) {
+  if (!criadoEm) return false
+  const data = DateTime.fromJSDate(criadoEm).setZone('America/Sao_Paulo')
+  return data >= PROMO_INAUGURACAO_INICIO && data <= PROMO_INAUGURACAO_FIM
+}
+
+/** Mantém o trial disponível até 23:59:59 no último dia, no horário de Brasília. */
+export function fimDoTrial(agora: Date, dias: number) {
+  return DateTime.fromJSDate(agora).setZone('America/Sao_Paulo').plus({ days: dias }).endOf('day').toUTC().toJSDate()
 }
 
 /**
@@ -37,9 +49,11 @@ export function diasDeTesteNaContratacao(
   trialDaysDoCatalogo: number | null | undefined,
   jaTeveAssinaturaPaga: boolean,
   agora: DateTime = DateTime.now().setZone('America/Sao_Paulo'),
+  contaFreeCriadaNaPromocao = false,
+  jaUsouTrial = false,
 ) {
-  if (jaTeveAssinaturaPaga) return 0
-  if (promocaoInauguracaoAtiva(agora)) return PROMO_INAUGURACAO_TRIAL_DIAS
+  if (jaTeveAssinaturaPaga || jaUsouTrial) return 0
+  if (promocaoInauguracaoAtiva(agora) || contaFreeCriadaNaPromocao) return PROMO_INAUGURACAO_TRIAL_DIAS
   if (tipo === 'clinica') return Math.max(0, trialDaysDoCatalogo ?? 0)
   return 0
 }

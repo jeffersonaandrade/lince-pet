@@ -15,7 +15,8 @@ import {
   referenciaExterna,
   bloquearAssinante,
 } from './assinante'
-import { dataLocal, diasDeTesteNaContratacao, planoServePara, somarDias, temDireitoAoTeste } from './assinatura-regras'
+import { DateTime } from 'luxon'
+import { contaCriadaDurantePromocao, dataLocal, diasDeTesteNaContratacao, fimDoTrial, planoServePara, PROMO_INAUGURACAO_FIM, PROMO_INAUGURACAO_INICIO, PROMO_INAUGURACAO_TRIAL_DIAS, somarDias } from './assinatura-regras'
 import { conciliarCancelamentos, solicitarCancelamento } from './asaas-cancelamentos'
 
 /** Fábrica do cliente Asaas (as rotas passam `() => new AsaasService()`; os testes, um fake). */
@@ -45,6 +46,30 @@ function conferirConfirmacao(plan: Plano, confirmacao?: ConfirmacaoContratacao) 
   if (confirmacao.valorConfirmadoCentavos !== plan.priceCents) throw erro(409, 'O preço deste plano mudou. Atualize a página e confirme o novo valor antes de contratar.')
 }
 
+/** Trial já usado e conversão Free selecionada durante a campanha são conferidos no banco. */
+export async function diasTesteDisponiveis(a: Assinante, trialDaysDoCatalogo: number | null | undefined) {
+  const [pagasAntes, trialsAnteriores, freeDaCampanha] = await Promise.all([
+    prisma.subscription.count({ where: { ...assinaturasDo(a), asaasSubscriptionId: { not: null } } }),
+    prisma.subscription.count({ where: { ...assinaturasDo(a), trialEnd: { not: null } } }),
+    a.tipo === 'clinica' ? Promise.resolve(null) : prisma.subscription.findFirst({
+      where: {
+        ...assinaturasDo(a),
+        createdAt: { gte: PROMO_INAUGURACAO_INICIO.toJSDate(), lte: PROMO_INAUGURACAO_FIM.toJSDate() },
+        plan: { is: { code: 'free' } },
+      },
+      select: { createdAt: true },
+    }),
+  ])
+  return diasDeTesteNaContratacao(
+    a.tipo,
+    trialDaysDoCatalogo,
+    pagasAntes > 0,
+    undefined,
+    contaCriadaDurantePromocao(freeDaCampanha?.createdAt),
+    trialsAnteriores > 0,
+  )
+}
+
 
 async function exigirSemCancelamento(a: Assinante) {
   const pendente = await prisma.asaasCancelamento.findFirst({ where: { concluidoEm: null, subscription: assinaturasDo(a) }, select: { subscriptionId: true } })
@@ -66,11 +91,34 @@ async function faturaEmAberto(service: AsaasService, asaasSubId: string) {
  * Demais: `pending`, plano só muda no webhook de pagamento confirmado.
  */
 async function assinarNoAsaas(user: CurrentUser, a: Assinante, plan: Plano, asaas: AsaasFactory, customerId?: string | null) {
-  const jaTevePaga = (await prisma.subscription.count({ where: { ...assinaturasDo(a), asaasSubscriptionId: { not: null } } })) > 0
-  const diasTeste = diasDeTesteNaContratacao(a.tipo, plan.trialDays, jaTevePaga)
-  const teste = temDireitoAoTeste(diasTeste, jaTevePaga)
+  const diasTeste = await diasTesteDisponiveis(a, plan.trialDays)
+  const teste = diasTeste > 0
+  const trialComOptin = diasTeste === PROMO_INAUGURACAO_TRIAL_DIAS
   const hoje = new Date()
-  const vencimento = teste ? somarDias(hoje, diasTeste) : hoje
+  const vencimento = trialComOptin ? fimDoTrial(hoje, diasTeste) : teste ? somarDias(hoje, diasTeste) : hoje
+
+  if (trialComOptin) {
+    const sub = creating({
+      ...donoDaAssinatura(a), planId: plan.id, status: 'active', billingType: null,
+      trialEnd: vencimento, currentPeriodStart: hoje, currentPeriodEnd: vencimento,
+    })
+    await prisma.$transaction(async tx => {
+      await bloquearAssinante(tx, a)
+      const gratuitasAtivas = await tx.subscription.findMany({
+        where: { ...assinaturasDo(a), status: 'active', asaasSubscriptionId: null, plan: { is: { code: 'free' } } },
+        select: { id: true },
+      })
+      if (gratuitasAtivas.length) {
+        await tx.subscription.updateMany({
+          where: { id: { in: gratuitasAtivas.map(s => s.id) } },
+          data: { status: 'canceled', canceledAt: hoje, updatedAt: hoje },
+        })
+      }
+      await tx.subscription.create({ data: sub })
+      await definirPlano(tx, a, plan.code)
+    })
+    return { subscription: sub, checkoutUrl: null, emTeste: true, primeiraFatura: dataLocal(vencimento) }
+  }
 
   const service = asaas()
   let customer = customerId
@@ -116,8 +164,73 @@ async function assinarNoAsaas(user: CurrentUser, a: Assinante, plan: Plano, asaa
     if (teste) await definirPlano(tx, a, plan.code)
   })
 
-  const checkoutUrl = teste ? null : await faturaEmAberto(service, asaasSub.id)
-  return { subscription: sub, checkoutUrl, emTeste: teste, primeiraFatura: dataLocal(vencimento) }
+  const checkoutUrl = await faturaEmAberto(service, asaasSub.id)
+  return { subscription: sub, checkoutUrl, emTeste: false, primeiraFatura: dataLocal(vencimento) }
+}
+
+/** Cria a recorrência somente após consentimento no último dia do trial. */
+export async function continuarAposTrial(
+  user: CurrentUser,
+  confirmacao: ConfirmacaoContratacao & { subscriptionId: unknown },
+  asaas: AsaasFactory,
+) {
+  const a = exigirAssinante(user)
+  if (typeof confirmacao.subscriptionId !== 'string') throw erro(400, 'Assinatura de trial inválida.')
+  const trial = await prisma.subscription.findFirst({
+    where: { id: confirmacao.subscriptionId, ...assinaturasDo(a), status: 'active', trialEnd: { not: null }, asaasSubscriptionId: null },
+    include: { plan: true },
+  })
+  if (!trial?.trialEnd) throw erro(404, 'Trial ativo não encontrado.')
+  const zona = 'America/Sao_Paulo'
+  const hoje = DateTime.now().setZone(zona)
+  const ultimoDia = DateTime.fromJSDate(trial.trialEnd).setZone(zona)
+  if (hoje.toISODate() !== ultimoDia.toISODate() || hoje > ultimoDia) {
+    throw erro(409, 'A confirmação para continuar fica disponível somente no último dia do trial.')
+  }
+  conferirConfirmacao(trial.plan, confirmacao)
+  await exigirSemCancelamento(a)
+
+  const jaExisteProxima = await prisma.subscription.findFirst({
+    where: { ...assinaturasDo(a), id: { not: trial.id }, asaasSubscriptionId: { not: null }, status: { in: ['pending', 'active', 'past_due', 'cancel_pending'] } },
+  })
+  if (jaExisteProxima) throw erro(409, 'A continuidade do plano já foi solicitada.')
+
+  let customerId = trial.asaasCustomerId
+  const service = asaas()
+  if (!customerId) {
+    try {
+      customerId = (await garantirClienteAsaas(service, user, a)).id
+    } catch (e) {
+      console.error('[Assinaturas.trial] Asaas recusou o cliente:', respostaDoAsaas(e))
+      throw erro(400, 'Não foi possível cadastrar seus dados no Asaas. Confira os dados do perfil.')
+    }
+  }
+
+  const vencimento = DateTime.fromJSDate(trial.trialEnd).setZone(zona).plus({ days: 1 }).toJSDate()
+  let asaasSub: AsaasSubscription
+  try {
+    asaasSub = await service.createSubscription({
+      customerId,
+      value: trial.plan.priceCents / 100,
+      cycle: 'MONTHLY',
+      billingType: 'UNDEFINED',
+      nextDueDate: dataLocal(vencimento),
+      description: `Assinatura Lince Pet ${trial.plan.name}`,
+      externalReference: `${referenciaExterna(a)}:trial:${trial.id}`,
+    })
+  } catch (e) {
+    console.error('[Assinaturas.trial] Asaas recusou a continuidade:', respostaDoAsaas(e))
+    throw erro(400, 'Não foi possível preparar a assinatura no Asaas. Tente novamente.')
+  }
+
+  const sub = creating({
+    ...donoDaAssinatura(a), planId: trial.planId, asaasSubscriptionId: asaasSub.id,
+    asaasCustomerId: customerId, status: 'pending', billingType: 'UNDEFINED',
+    currentPeriodStart: trial.trialEnd, currentPeriodEnd: null, trialEnd: null,
+  })
+  await prisma.subscription.create({ data: sub })
+  const checkoutUrl = await faturaEmAberto(service, asaasSub.id)
+  return { subscription: sub, checkoutUrl, emTeste: false, primeiraFatura: dataLocal(vencimento) }
 }
 
 /** POST /api/assinaturas */

@@ -1,10 +1,12 @@
 import 'server-only'
+import { randomUUID } from 'node:crypto'
 import { Prisma } from '@/generated/prisma/client'
 import { prisma } from '../db'
 import { updating } from '../lucid'
 import { PLANO_PADRAO, assinanteDaAssinatura, assinaturasDo, bloquearAssinante, definirPlano, planoAtualDe } from './assinante'
 import { fimDoPeriodo } from './assinatura-regras'
 import { confirmarCancelamento, solicitarCancelamento } from './asaas-cancelamentos'
+import { avisarUsuario, type Aviso } from './aviso-usuario'
 
 type Tx = Prisma.TransactionClient
 
@@ -53,6 +55,7 @@ export async function handleAsaasEvent(payload: unknown): Promise<boolean> {
   const evento = lerEventoAsaas(payload)
   const eventType = evento.event || ''
   const eventKey = asaasEventKey(payload)
+  let avisoFatura: Awaited<ReturnType<typeof processEvent>> = null
 
   if (eventKey && (await prisma.webhookEvent.findUnique({ where: { eventId: eventKey } }))) {
     console.log(`[Webhook Asaas] Evento ${eventKey} já processado, ignorando.`)
@@ -60,7 +63,7 @@ export async function handleAsaasEvent(payload: unknown): Promise<boolean> {
   }
 
   try {
-    await prisma.$transaction(
+    avisoFatura = await prisma.$transaction(
       async (tx) => {
         if (eventKey) {
           const now = new Date()
@@ -68,7 +71,7 @@ export async function handleAsaasEvent(payload: unknown): Promise<boolean> {
             data: { provider: 'asaas', eventId: eventKey, type: eventType || 'unknown', payload: JSON.stringify(payload ?? {}), processedAt: now, createdAt: now },
           })
         }
-        await processEvent(tx, evento, eventType)
+        return processEvent(tx, evento, eventType)
       },
       { maxWait: 10_000, timeout: 60_000 }
     )
@@ -79,6 +82,7 @@ export async function handleAsaasEvent(payload: unknown): Promise<boolean> {
     }
     throw error
   }
+  if (avisoFatura) await avisarUsuario(avisoFatura.user, avisoFatura.aviso, { notificarNoApp: false })
   return true
 }
 
@@ -150,29 +154,59 @@ async function ativarPorPagamento(tx: Tx, sub: SubLocal, payment: NonNullable<As
   }
 }
 
-async function processEvent(tx: Tx, evento: AsaasEvento, eventType: string) {
+async function usuarioDaAssinatura(tx: Tx, sub: SubLocal) {
+  const userId = sub.veterinarioId
+    ? (await tx.veterinario.findUnique({ where: { id: sub.veterinarioId }, select: { userId: true } }))?.userId
+    : sub.clinicaId
+      ? (await tx.clinica.findUnique({ where: { id: sub.clinicaId }, select: { userId: true } }))?.userId
+      : sub.prestadorId
+        ? (await tx.prestador.findUnique({ where: { id: sub.prestadorId }, select: { userId: true } }))?.userId
+        : null
+  if (!userId) return null
+  return tx.user.findUnique({ where: { id: userId }, select: { id: true, email: true, nome: true, notificarEmail: true } })
+}
+
+async function processEvent(tx: Tx, evento: AsaasEvento, eventType: string): Promise<{ user: NonNullable<Awaited<ReturnType<typeof usuarioDaAssinatura>>>; aviso: Aviso } | null> {
   const asaasSubId = evento.payment?.subscription || evento.subscription?.id
-  if (!asaasSubId) return
+  if (!asaasSubId) return null
   const initial = await tx.subscription.findFirst({ where: { asaasSubscriptionId: asaasSubId } })
-  if (!initial) return
+  if (!initial) return null
   const dono = assinanteDaAssinatura(initial)
   if (dono) await bloquearAssinante(tx, dono)
   const sub = await tx.subscription.findFirst({ where: { asaasSubscriptionId: asaasSubId } })
-  if (!sub) return
+  if (!sub) return null
+
+  if (eventType === 'PAYMENT_CREATED' && evento.payment?.id) {
+    const user = await usuarioDaAssinatura(tx, sub)
+    if (!user) return null
+    const titulo = 'Fatura da assinatura disponível'
+    const mensagem = 'A fatura da sua assinatura já está disponível. Acesse o painel para conferir o valor, o vencimento e realizar o pagamento.'
+    const actionData = { paymentId: evento.payment.id }
+    const aviso: Aviso = { tipo: 'ASSINATURA_FATURA_DISPONIVEL', titulo, mensagem, actionData }
+    const agora = new Date()
+    await tx.notification.create({
+      data: {
+        id: randomUUID(), userId: user.id, type: aviso.tipo, title: titulo, message: mensagem,
+        isRead: 0, actionData, createdAt: agora, updatedAt: agora,
+      },
+    })
+    return { user, aviso }
+  }
 
   if (evento.payment && EVENTOS_PAGO.includes(eventType)) {
     await ativarPorPagamento(tx, sub, evento.payment)
-    return
+    return null
   }
 
   if (evento.payment && EVENTOS_INADIMPLENTE.includes(eventType)) {
-    if (sub.status === 'canceled' || sub.status === 'expired' || sub.status === 'cancel_pending') return
+    if (sub.status === 'canceled' || sub.status === 'expired' || sub.status === 'cancel_pending') return null
     await tx.subscription.update({ where: { id: sub.id }, data: updating({ status: 'past_due' }) })
     await rebaixar(tx, sub, eventType)
-    return
+    return null
   }
 
   if (EVENTOS_ENCERRADA.includes(eventType)) {
     await confirmarCancelamento(tx, sub)
   }
+  return null
 }

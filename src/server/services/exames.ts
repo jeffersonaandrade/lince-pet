@@ -251,7 +251,7 @@ const ondeClinicaVisivel: Prisma.ClinicaWhereInput = {
   examesAtivo: 1,
   rtStatus: 'aprovado',
   subscriptionPlanCode: { in: PLANOS_COM_EXAMES },
-  user: { ativo: 1 },
+  user: { ativo: 1, isTestAccount: false },
 }
 
 const includePublico = {
