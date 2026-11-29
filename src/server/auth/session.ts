@@ -45,7 +45,7 @@ export function extractToken(req: ApiRequest) {
 /** Carrega o usuário com o perfil do seu tipo (equivalente ao preload do Lucid). */
 export async function loadUser(userId: string, perfil?: UserType): Promise<CurrentUser | null> {
   const user = await prisma.user.findUnique({ where: { id: userId } })
-  if (!user) return null
+  if (!user || user.ativo === 0) return null
   const userType = perfil ?? user.userType as UserType
   if (!['tutor', 'veterinario', 'prestador', 'clinica'].includes(userType)) return null
   // Clínica é uma conta organizacional separada, mesmo se houver dados legados inconsistentes.

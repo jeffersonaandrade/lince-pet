@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { STATUS_ATENDIMENTO_ATIVO } from '@/lib/acesso-prontuario'
 import type { CurrentUser } from '@/server/auth/session'
 
 const prismaMock = vi.hoisted(() => ({
@@ -139,6 +140,17 @@ describe('criarEncaminhamento', () => {
     await criarEncaminhamento(VET, 'ag-1', { ...BODY, destino_tipo: 'prestador', destino_id: 'pr-1' })
     expect(prismaMock.encaminhamento.create.mock.calls[0][0].data.destinoVeterinarioId).toBe('vet-2')
     expect(prismaMock.encaminhamento.create.mock.calls[1][0].data.destinoPrestadorId).toBe('pr-1')
+  })
+
+  it('prestador só recebe compartilhamento explícito; veterinário sempre compartilha', async () => {
+    prismaMock.prestador.findFirst.mockResolvedValue({ id: 'pr-1' })
+    prismaMock.veterinario.findFirst.mockResolvedValue({ id: 'vet-2' })
+    await criarEncaminhamento(VET, 'ag-1', { ...BODY, destino_tipo: 'prestador', destino_id: 'pr-1' })
+    expect(prismaMock.encaminhamento.create.mock.calls.at(-1)![0].data.compartilharProntuario).toBe(false)
+    await criarEncaminhamento(VET, 'ag-1', { ...BODY, destino_tipo: 'prestador', destino_id: 'pr-1', compartilhar_prontuario: true })
+    expect(prismaMock.encaminhamento.create.mock.calls.at(-1)![0].data.compartilharProntuario).toBe(true)
+    await criarEncaminhamento(VET, 'ag-1', { ...BODY, destino_tipo: 'veterinario', destino_id: 'vet-2', compartilhar_prontuario: false })
+    expect(prismaMock.encaminhamento.create.mock.calls.at(-1)![0].data.compartilharProntuario).toBe(true)
   })
 
   it('tutor e prestador não encaminham (403)', async () => {
@@ -291,11 +303,11 @@ describe('prontuário', () => {
     prismaMock.pet.findUnique.mockResolvedValue({ id: 'pet-1', tutorId: 'tutor-a' })
   })
 
-  it('prestador destino de encaminhamento enviado ou aceito vê o prontuário', async () => {
+  it('prestador destino de encaminhamento aceito com permissão e atendimento ativo vê o prontuário', async () => {
     prismaMock.encaminhamento.count.mockResolvedValue(1)
     await expect(assertAcessoProntuario(PRESTADOR, 'pet-1')).resolves.toBeTruthy()
     expect(prismaMock.encaminhamento.count).toHaveBeenCalledWith({
-      where: { petId: 'pet-1', status: { in: ['enviado', 'aceito'] }, destinoPrestadorId: 'pr-1' },
+      where: { petId: 'pet-1', status: 'aceito', destinoPrestadorId: 'pr-1', compartilharProntuario: true, agendamentoDestino: { is: { petId: 'pet-1', prestadorId: 'pr-1', endedAt: null, status: { in: STATUS_ATENDIMENTO_ATIVO } } } },
     })
   })
 

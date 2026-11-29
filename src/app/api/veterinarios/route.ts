@@ -13,7 +13,7 @@ import { listarEquipe } from '@/server/services/clinica-equipe'
 import { createVeterinarioRegistrationValidator } from '@/server/validators/veterinario'
 
 export const POST = route(async (req) => {
-  limitarTentativas(req, LIMITES.cadastro)
+  await limitarTentativas(req, LIMITES.cadastro)
   const apiReq = await ApiRequest.from(req)
   const uploadedFile = apiReq.file('profile_pic', { size: '5mb' })
 

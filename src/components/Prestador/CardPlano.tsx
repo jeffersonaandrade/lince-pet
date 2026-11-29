@@ -31,6 +31,9 @@ export function CardPlano({ revisao }: { revisao?: unknown }) {
   const { plan, usage, subscription } = status;
   const gratuito = plan.priceCents === 0;
   const pendente = subscription?.status === "pending" || subscription?.status === "past_due" || status.cancelamentoPendente;
+  const diasTrialNaOferta = status.diasTesteDisponiveis === 90 ? 90 : oferta?.trialDays ?? 0;
+  const testeNaOferta = Boolean(status.testeDisponivel && diasTrialNaOferta > 0);
+  const ofertaResumo = oferta && testeNaOferta ? { ...oferta, trialDays: diasTrialNaOferta } : oferta;
 
   const assinar = async () => {
     if (!oferta || !aceito || !confirmando) return;
@@ -76,7 +79,7 @@ export function CardPlano({ revisao }: { revisao?: unknown }) {
       ) : (
         <span className="text-sm text-slate-600">Aceites sem limite mensal.</span>
       )}
-      <p className="text-sm text-slate-500">O aceite conta no mês de Brasília. Cancelar antes do início libera a unidade daquele mês; remarcar exige novo aceite. Pedidos pendentes não consomem o plano.</p>
+      <p className="text-sm text-slate-500">Cada pedido aceito conta no limite de agendamentos do mês. Seu limite é renovado no início de cada mês. Se o pedido for cancelado antes do atendimento, ele deixa de contar no limite do mês em que foi aceito. Pedidos aguardando sua resposta não contam nesse limite.</p>
 
       {gratuito ? (
         pendente ? (
@@ -86,10 +89,10 @@ export function CardPlano({ revisao }: { revisao?: unknown }) {
             <p className="text-sm text-slate-500">
               Você pode aceitar 5 agendamentos por mês gratuitamente. No plano Pro você aceita pedidos sem limite mensal. Pague com Pix, boleto ou cartão na fatura do Asaas.
             </p>
-            {oferta ? <p className="font-semibold text-slate-800">{oferta.name}: {precoMensal(oferta.priceCents)}/mês{status.testeDisponivel && oferta.trialDays ? ` após ${(oferta.trialDays ?? 0) >= 85 ? "3 meses grátis" : `${oferta.trialDays} dias grátis`}` : ""}.</p> : <p role="status">Não foi possível carregar o preço do Pro. Atualize a página para contratar.</p>}
-            {confirmando && oferta ? <>
-              <ResumoContratacao plano={oferta} testeDisponivel={Boolean(status.testeDisponivel && oferta.trialDays)} aceito={aceito} onAceite={setAceito} disabled={enviando} />
-              <button className={botaoPrimario} disabled={enviando || !aceito} onClick={assinar}>{enviando ? "Processando..." : status.testeDisponivel && oferta.trialDays ? `Confirmar teste — depois ${precoMensal(oferta.priceCents)}/mês` : `Confirmar ${oferta.name} — ${precoMensal(oferta.priceCents)}/mês`}</button>
+            {oferta ? <p className="font-semibold text-slate-800">{oferta.name}: {precoMensal(oferta.priceCents)}/mês{testeNaOferta ? ` após ${diasTrialNaOferta >= 85 ? "3 meses grátis" : `${diasTrialNaOferta} dias grátis`}` : ""}.</p> : <p role="status">Não foi possível carregar o preço do Pro. Atualize a página para contratar.</p>}
+            {confirmando && ofertaResumo ? <>
+              <ResumoContratacao plano={ofertaResumo} testeDisponivel={testeNaOferta} aceito={aceito} onAceite={setAceito} disabled={enviando} />
+              <button className={botaoPrimario} disabled={enviando || !aceito} onClick={assinar}>{enviando ? "Processando..." : testeNaOferta && diasTrialNaOferta >= 85 ? "Ativar trial grátis de 3 meses" : testeNaOferta ? `Confirmar teste - depois ${precoMensal(ofertaResumo.priceCents)}/mês` : `Confirmar ${ofertaResumo.name} - ${precoMensal(ofertaResumo.priceCents)}/mês`}</button>
               <button type="button" disabled={enviando} onClick={() => { setConfirmando(false); setAceito(false); }}>Voltar</button>
             </> : <button type="button" className={botaoPrimario} disabled={!oferta || enviando} onClick={() => setConfirmando(true)}>Ver e contratar Pro</button>}
           </>

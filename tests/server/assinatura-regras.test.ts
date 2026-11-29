@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { DateTime } from 'luxon'
 import {
   dataLocal,
+  contaCriadaDurantePromocao,
   diasDeTesteNaContratacao,
+  fimDoTrial,
   fimDoPeriodo,
   planoServePara,
   podeVincularVet,
@@ -32,11 +34,13 @@ describe('regras de assinatura', () => {
 
   it('promoção de inauguração: 90 dias até domingo 23:59 BRT; depois volta ao padrão', () => {
     const durante = DateTime.fromObject({ year: 2026, month: 11, day: 28, hour: 12 }, { zone: 'America/Sao_Paulo' })
-    const noLimite = DateTime.fromObject({ year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59 }, { zone: 'America/Sao_Paulo' })
+    const noLimite = DateTime.fromObject({ year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59, millisecond: 999 }, { zone: 'America/Sao_Paulo' })
+    const depoisDoLimite = noLimite.plus({ milliseconds: 1 })
     const depois = DateTime.fromObject({ year: 2026, month: 11, day: 30, hour: 0, minute: 0, second: 0 }, { zone: 'America/Sao_Paulo' })
     const antes = DateTime.fromObject({ year: 2026, month: 11, day: 26, hour: 23, minute: 59 }, { zone: 'America/Sao_Paulo' })
     expect(promocaoInauguracaoAtiva(durante)).toBe(true)
     expect(promocaoInauguracaoAtiva(noLimite)).toBe(true)
+    expect(promocaoInauguracaoAtiva(depoisDoLimite)).toBe(false)
     expect(promocaoInauguracaoAtiva(depois)).toBe(false)
     expect(promocaoInauguracaoAtiva(antes)).toBe(false)
     expect(diasDeTesteNaContratacao('veterinario', 0, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
@@ -44,7 +48,18 @@ describe('regras de assinatura', () => {
     expect(diasDeTesteNaContratacao('clinica', 14, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
     expect(diasDeTesteNaContratacao('veterinario', 14, true, durante)).toBe(0)
     expect(diasDeTesteNaContratacao('veterinario', 14, false, depois)).toBe(0)
+    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois, true)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois, true, true)).toBe(0)
     expect(diasDeTesteNaContratacao('clinica', 14, false, depois)).toBe(14)
+    expect(contaCriadaDurantePromocao(noLimite.toJSDate())).toBe(true)
+    expect(contaCriadaDurantePromocao(depoisDoLimite.toJSDate())).toBe(false)
+  })
+
+  it('trial de 90 dias permanece válido até 23:59:59.999 de Brasília no último dia', () => {
+    const fim = fimDoTrial(new Date('2026-11-29T15:00:00-03:00'), 90)
+    const local = DateTime.fromJSDate(fim).setZone('America/Sao_Paulo')
+    expect(local.toISODate()).toBe('2027-02-27')
+    expect([local.hour, local.minute, local.second, local.millisecond]).toEqual([23, 59, 59, 999])
   })
 
   it('cada tipo só contrata os próprios planos', () => {

@@ -67,6 +67,8 @@ model User {
   estado                   String?   @db.VarChar(2)
   ativo                    Int?      @default(1) @db.SmallInt
   isEmailVerified          Int?      @default(0) @map("is_email_verified") @db.SmallInt
+  /// Contas internas de teste continuam acessíveis, mas não aparecem em listas públicas.
+  isTestAccount            Boolean   @default(false) @map("is_test_account")
   profilePic               String?   @map("profile_pic") @db.VarChar(500)
   createdAt                DateTime? @map("created_at") @db.Timestamp(0)
   updatedAt                DateTime? @map("updated_at") @db.Timestamp(0)
@@ -891,6 +893,7 @@ model Encaminhamento {
   destinoClinicaId     String?   @map("destino_clinica_id") @db.Char(36)
   destinoPrestadorId   String?   @map("destino_prestador_id") @db.Char(36)
   motivo               String    @db.Text
+  compartilharProntuario Boolean @default(false) @map("compartilhar_prontuario")
   /// rotina | prioritario
   urgencia             String    @default("rotina") @db.VarChar(20)
   status               String    @default("enviado") @db.VarChar(20)
@@ -917,6 +920,16 @@ model Encaminhamento {
   @@index([destinoClinicaId, status])
   @@index([destinoPrestadorId, status])
   @@map("encaminhamentos")
+}
+
+/// Contadores internos compartilhados entre instâncias; chaves HMAC, sem IP/e-mail em claro.
+model LimiteTentativa {
+  chave String @id @db.VarChar(100)
+  total Int
+  expiraEm DateTime @map("expira_em") @db.Timestamptz(3)
+
+  @@index([expiraEm])
+  @@map("limites_tentativas")
 }
 
 /// Bloqueio da agenda (não altera a grade semanal). `horarios` null = dia inteiro.
@@ -1123,9 +1136,20 @@ model Subscription {
   prestador   Prestador?       @relation(fields: [prestadorId], references: [id], onDelete: Cascade)
   plan        SubscriptionPlan @relation(fields: [planId], references: [id])
   cancelamento AsaasCancelamento?
+  trialReminders SubscriptionTrialReminder[]
 
   @@index([prestadorId])
   @@map("subscriptions")
+}
+
+model SubscriptionTrialReminder {
+  subscriptionId String   @map("subscription_id") @db.Char(36)
+  daysBefore     Int      @map("days_before") @db.SmallInt
+  sentAt         DateTime @default(now()) @map("sent_at") @db.Timestamp(3)
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@id([subscriptionId, daysBefore])
+  @@map("subscription_trial_reminders")
 }
 
 /// Outbox de cancelamentos: só conclui após evidência do Asaas ou webhook de encerramento.

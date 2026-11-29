@@ -12,11 +12,13 @@ import { inAppNotifications } from './in-app-notifications'
 import { notifications } from './notifications'
 import { podeEnviarEmail } from './canais-notificacao'
 import { notificarTutorAvulso } from './whatsapp-notificacoes'
+import { acessoPorEncaminhamento, STATUS_ATENDIMENTO_ATIVO } from '@/lib/acesso-prontuario'
 
 /**
  * Encaminhamento do pet a partir de uma consulta, para outra clínica, veterinário ou prestador.
  * - Envia só o vet ou a clínica da consulta, a partir do início do atendimento e nunca em consulta cancelada.
- * - O destino aceita ou recusa (recusa exige motivo); enquanto enviado ou aceito, o destino vê o prontuário.
+ * - O destino aceita ou recusa; prontuário exige aceite e atendimento vinculado aberto.
+ * - Prestador exige autorização explícita do remetente para acessar o histórico.
  * - Quem marca o horário é o tutor: o agendamento no destino segue as regras normais e fica ligado ao encaminhamento.
  */
 
@@ -28,7 +30,6 @@ export type StatusEncaminhamento = 'enviado' | 'aceito' | 'recusado'
 export const MAX_MOTIVO = 2000
 export const MIN_MOTIVO_RECUSA = 3
 export const MENSAGEM_ANTES_DO_ATENDIMENTO = 'O encaminhamento fica disponível a partir do início do atendimento'
-const STATUS_COM_ACESSO: StatusEncaminhamento[] = ['enviado', 'aceito']
 
 const erro = (message: string, status = 400) => new HttpError(status, { status, message })
 
@@ -44,6 +45,7 @@ export const encaminhamentoValidator = vine.compile(
     destino_id: vine.string().trim(),
     motivo: vine.string().trim().minLength(3).maxLength(MAX_MOTIVO),
     urgencia: vine.enum(URGENCIAS).optional(),
+    compartilhar_prontuario: vine.boolean().optional(),
   })
 )
 
@@ -88,7 +90,7 @@ const include = {
   destinoVeterinario: { include: { user: true } },
   destinoClinica: { include: { user: true } },
   destinoPrestador: { include: { user: true, tipoServico: true } },
-  agendamentoDestino: { select: { id: true, status: true, dataConsulta: true, horarioConsulta: true } },
+  agendamentoDestino: { select: { id: true, status: true, dataConsulta: true, horarioConsulta: true, endedAt: true } },
 } satisfies Prisma.EncaminhamentoInclude
 
 const buscar = (where: Prisma.EncaminhamentoWhereInput) => prisma.encaminhamento.findFirst({ where, include })
@@ -153,6 +155,8 @@ export function serializarEncaminhamento(e: EncaminhamentoCompleto) {
   return {
     id: e.id,
     status: e.status as StatusEncaminhamento,
+    compartilhar_prontuario: e.destinoTipo !== 'prestador' || e.compartilharProntuario === true,
+    pode_ver_prontuario: acessoPorEncaminhamento(e),
     urgencia: e.urgencia,
     motivo: e.motivo,
     motivo_recusa: e.motivoRecusa,
@@ -210,6 +214,7 @@ export async function criarEncaminhamento(user: CurrentUser, agendamentoId: stri
       destinoTipo: d.destino_tipo,
       [campo]: d.destino_id,
       motivo: d.motivo,
+      compartilharProntuario: d.destino_tipo !== 'prestador' || d.compartilhar_prontuario === true,
       urgencia: d.urgencia ?? 'rotina',
       status: 'enviado',
     }),
@@ -326,11 +331,17 @@ export function vincularAgendamento(encaminhamentoId: string, agendamentoId: str
 
 /* -------------------------------- prontuário ------------------------------- */
 
-/** Destino de um encaminhamento enviado ou aceito do pet pode ver o prontuário. */
+/** Aceite + permissão + atendimento vinculado aberto. Encaminhamento sozinho nunca libera acesso. */
 export async function recebeuEncaminhamentoDoPet(user: CurrentUser, petId: string) {
   const destino = destinoDoUsuario(user)
   if (!destino) return false
-  const total = await prisma.encaminhamento.count({ where: { petId, status: { in: STATUS_COM_ACESSO }, ...destino } })
+  const alvo = user.userType === 'prestador' ? { prestadorId: user.prestador!.id }
+    : user.userType === 'clinica' ? { clinicaId: user.clinica!.id } : { veterinarioId: user.veterinario!.id }
+  const total = await prisma.encaminhamento.count({ where: {
+    petId, status: 'aceito', ...destino,
+    ...(user.userType === 'prestador' ? { compartilharProntuario: true } : {}),
+    agendamentoDestino: { is: { petId, ...alvo, endedAt: null, status: { in: STATUS_ATENDIMENTO_ATIVO } } },
+  } })
   return total > 0
 }
 

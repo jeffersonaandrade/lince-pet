@@ -74,7 +74,9 @@ export function AlterarPlano({ tipo, destaque, painel, titulo, descricao }: Prop
   const ehAtual = (code: string) => code === planoAtual && (code === "free" || status?.statusLabel === "ativa");
   const escolha = planos.find(p => p.code === selecionado);
   const aguardandoPagamento = Boolean(status?.checkoutUrl || status?.pendingPlanId || status?.subscription?.status === 'pending');
-  const testeNaContratacao = Boolean(status?.testeDisponivel && escolha?.priceCents && escolha.trialDays > 0);
+  const diasTesteNaEscolha = status?.diasTesteDisponiveis === 90 ? 90 : escolha?.trialDays ?? 0;
+  const testeNaContratacao = Boolean(status?.testeDisponivel && escolha?.priceCents && diasTesteNaEscolha > 0);
+  const escolhaResumo = escolha && testeNaContratacao ? { ...escolha, trialDays: diasTesteNaEscolha } : escolha
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,7 +99,9 @@ export function AlterarPlano({ tipo, destaque, painel, titulo, descricao }: Prop
       setStatus(await servico.obterStatus());
       setSucesso(
         resposta?.emTeste && resposta.primeiraFatura
-          ? `Plano ativado! Seu teste grátis vai até ${formatarData(resposta.primeiraFatura)}, quando vence a 1a fatura.`
+          ? diasTesteNaEscolha >= 85
+            ? `Trial grátis ativado até ${formatarData(resposta.primeiraFatura)}. No último dia você decide se quer continuar no Pro; sem confirmação, não será criada assinatura nem cobrança no Asaas.`
+            : `Plano ativado! Seu teste grátis vai até ${formatarData(resposta.primeiraFatura)}, quando vence a 1a fatura.`
           : resposta?.message || "Plano atualizado."
       );
     } catch (err) {
@@ -184,8 +188,8 @@ export function AlterarPlano({ tipo, destaque, painel, titulo, descricao }: Prop
               })}
             </div>
 
-            {escolha && !ehAtual(escolha.code) ? (
-              <ResumoContratacao key={escolha.code} plano={escolha} testeDisponivel={testeNaContratacao} aceito={aceito} onAceite={setAceito} disabled={enviando} />
+            {escolhaResumo && !ehAtual(escolhaResumo.code) ? (
+              <ResumoContratacao key={escolhaResumo.code} plano={escolhaResumo} testeDisponivel={testeNaContratacao} aceito={aceito} onAceite={setAceito} disabled={enviando} />
             ) : null}
 
             <div className={styles.buttonContainer}>
@@ -197,7 +201,7 @@ export function AlterarPlano({ tipo, destaque, painel, titulo, descricao }: Prop
                 className={styles.continueButton}
                 disabled={aguardandoPagamento || !escolha || !status || (escolha.priceCents > 0 && !aceito) || !selecionado || enviando || ehAtual(selecionado) || status?.cancelamentoPendente}
               >
-                {enviando ? "Processando..." : escolha?.priceCents === 0 ? "Usar plano gratuito" : testeNaContratacao ? `Confirmar teste — depois ${precoMensal(escolha?.priceCents ?? 0)}/mês` : `Confirmar ${escolha?.name ?? "plano"} — ${precoMensal(escolha?.priceCents ?? 0)}/mês`}
+                {enviando ? "Processando..." : escolha?.priceCents === 0 ? "Usar plano gratuito" : testeNaContratacao && diasTesteNaEscolha >= 85 ? "Ativar trial grátis de 3 meses" : testeNaContratacao ? `Confirmar teste - depois ${precoMensal(escolha?.priceCents ?? 0)}/mês` : `Confirmar ${escolha?.name ?? "plano"} - ${precoMensal(escolha?.priceCents ?? 0)}/mês`}
               </button>
             </div>
           </form>

@@ -13,6 +13,8 @@ export type Encaminhamento = {
   urgencia: Urgencia;
   motivo: string;
   motivo_recusa: string | null;
+  compartilhar_prontuario?: boolean;
+  pode_ver_prontuario?: boolean;
   criado_em: string | null;
   respondido_em: string | null;
   pet: { id: string; nome: string; especie: string | null; raca: string | null } | null;
@@ -58,7 +60,7 @@ const local = (cidade?: string | null, estado?: string | null) => [cidade, estad
 export const EncaminhamentosService = {
   async enviar(
     agendamentoId: string | number,
-    data: { destino_tipo: DestinoTipo; destino_id: string; motivo: string; urgencia: Urgencia }
+    data: { destino_tipo: DestinoTipo; destino_id: string; motivo: string; urgencia: Urgencia; compartilhar_prontuario?: boolean }
   ): Promise<Encaminhamento> {
     return (await api.post(`/agendamentos/${agendamentoId}/encaminhamentos`, data)).data.data;
   },

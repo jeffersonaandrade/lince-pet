@@ -18,6 +18,7 @@ export type StatusAssinatura = {
   emTeste: boolean;
   trialEnd: string | null;
   testeDisponivel: boolean;
+  diasTesteDisponiveis: number;
   pendingPlanId: string | null;
   checkoutUrl: string | null;
   cancelamentoPendente: boolean;
@@ -46,6 +47,10 @@ export function AssinaturasService() {
     },
     async upgrade(id: string, params: { planCode: string; valorConfirmadoCentavos: number; aceite: boolean }): Promise<RespostaContratacao> {
       const { data } = await api.patch(`/assinaturas/${id}/upgrade`, params);
+      return data;
+    },
+    async continuarTrial(params: { subscriptionId: string; valorConfirmadoCentavos: number; aceite: boolean }): Promise<RespostaContratacao> {
+      const { data } = await api.post('/assinaturas/trial/continuar', params);
       return data;
     },
     async cancelarAssinatura(id: string): Promise<{ cancelamentoPendente: boolean; message: string }> {

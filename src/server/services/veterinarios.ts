@@ -348,7 +348,10 @@ export type SearchFilters = {
 }
 
 export async function searchVeterinarios(filters: SearchFilters) {
-  const conds: Prisma.Sql[] = [Prisma.sql`v.crmv_status = ${APROVADO}`]
+  const conds: Prisma.Sql[] = [
+    Prisma.sql`v.crmv_status = ${APROVADO}`,
+    Prisma.sql`EXISTS (SELECT 1 FROM users u WHERE u.id = v.user_id AND u.is_test_account = false)`,
+  ]
   if (filters.search) {
     const like = `%${filters.search}%`
     conds.push(Prisma.sql`(EXISTS (SELECT 1 FROM users u WHERE u.id = v.user_id AND CONCAT(u.nome, ' ', u.sobrenome) ILIKE ${like}) OR v.bio ILIKE ${like})`)
@@ -386,7 +389,7 @@ export async function searchVeterinarios(filters: SearchFilters) {
 
 export async function getVeterinarioById(id: string) {
   try {
-    const [veterinario] = await findVeterinarios({ id }, [
+    const [veterinario] = await findVeterinarios({ id, user: { is: { isTestAccount: false } } }, [
       'user',
       'especialidades',
       'enderecos',

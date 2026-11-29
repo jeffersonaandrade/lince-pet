@@ -30,6 +30,7 @@ export default function EncaminharModal({ agendamentoId, petNome, onFechar }: Pr
   const [destino, setDestino] = useState<DestinoOpcao | null>(null);
   const [motivo, setMotivo] = useState("");
   const [urgencia, setUrgencia] = useState<Urgencia>("rotina");
+  const [compartilhar, setCompartilhar] = useState(false);
   const [enviados, setEnviados] = useState<Encaminhamento[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -57,6 +58,7 @@ export default function EncaminharModal({ agendamentoId, petNome, onFechar }: Pr
   function trocarTipo(novo: DestinoTipo) {
     setTipo(novo);
     setDestino(null);
+    setCompartilhar(false);
   }
 
   async function enviar() {
@@ -70,12 +72,14 @@ export default function EncaminharModal({ agendamentoId, petNome, onFechar }: Pr
         destino_id: destino.id,
         motivo: motivo.trim(),
         urgencia,
+        compartilhar_prontuario: tipo === "prestador" ? compartilhar : true,
       });
       setEnviados((atual) => [novo, ...atual]);
       setSucesso(`Encaminhamento enviado para ${destino.nome}. O tutor acompanha o status pelo painel.`);
       setDestino(null);
       setMotivo("");
       setUrgencia("rotina");
+      setCompartilhar(false);
     } catch (e) {
       setErro(handleApiError(e).message);
     } finally {
@@ -153,6 +157,14 @@ export default function EncaminharModal({ agendamentoId, petNome, onFechar }: Pr
             <option value="prioritario">Prioritário</option>
           </select>
         </Campo>
+
+        {tipo === "prestador" ? (
+          <label className="block rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
+            <input type="checkbox" checked={compartilhar} onChange={(e) => setCompartilhar(e.target.checked)} disabled={salvando} className="mr-2" />
+            Compartilhar histórico completo e laudos com este profissional
+            <span className="mt-1 block text-xs text-slate-500">O acesso será liberado após o aceite e o agendamento pelo tutor, e encerrado ao concluir ou cancelar o atendimento. Anotações privadas não são compartilhadas.</span>
+          </label>
+        ) : <p className="text-xs text-slate-500">O histórico e os laudos serão compartilhados após o aceite e o agendamento, somente enquanto houver atendimento ativo.</p>}
 
         {erro ? <Alerta>{erro}</Alerta> : null}
         {sucesso ? <Alerta tipo="sucesso">{sucesso}</Alerta> : null}

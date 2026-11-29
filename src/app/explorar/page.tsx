@@ -464,15 +464,15 @@ function ExplorarContent() {
                       )}
 
                       <div className={styles.rating}>
-                        <Star
-                          className={styles.starIcon}
-                          size={14}
-                          fill="currentColor"
-                        />
-                        <span className={styles.ratingValue}>{Number(vet.rating).toFixed(1)}</span>
-                        <span className={styles.reviewCount}>
-                          ({vet.totalReviews})
-                        </span>
+                        {vet.totalReviews > 0 ? <>
+                          <Star
+                            className={styles.starIcon}
+                            size={14}
+                            fill="currentColor"
+                          />
+                          <span className={styles.ratingValue}>{Number(vet.rating).toFixed(1)}</span>
+                          <span className={styles.reviewCount}>({vet.totalReviews})</span>
+                        </> : <span className={styles.reviewCount}>Nova — sem avaliações</span>}
                       </div>
                     </div>
                   </div>

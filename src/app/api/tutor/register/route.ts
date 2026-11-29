@@ -4,7 +4,7 @@ import { createTutorValidator } from '@/server/validators/tutor'
 import { LIMITES, limitarTentativas } from '@/server/rate-limit'
 
 export const POST = route(async (req) => {
-  limitarTentativas(req, LIMITES.cadastro)
+  await limitarTentativas(req, LIMITES.cadastro)
   try {
     const request = await ApiRequest.from(req)
     const payload = await createTutorValidator.validate(request.all())

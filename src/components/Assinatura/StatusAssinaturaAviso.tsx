@@ -1,5 +1,6 @@
 import type { StatusAssinatura, StatusLabel } from "@/services/assinaturas/assinaturas";
 import { LinkPagamento } from './LinkPagamento';
+import { DecidirContinuacaoTrial } from './DecidirContinuacaoTrial';
 
 const SELO: Record<StatusLabel, { texto: string; classe: string }> = {
   ativa: { texto: "Ativa", classe: "bg-emerald-100 text-emerald-800" },
@@ -23,8 +24,10 @@ export function StatusAssinaturaAviso({ status }: { status: StatusAssinatura }) 
           <span className="text-sm font-medium text-slate-600">Assinatura</span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${selo.classe}`}>{selo.texto}</span>
         </div>
-        {fimTeste ? (
-          <p className="text-sm text-slate-600">Teste grátis até {fimTeste}. A 1a fatura vence nessa data.</p>
+        {fimTeste && status.subscription?.asaasSubscriptionId === null ? (
+          <p className="text-sm text-slate-600">Trial gratuito até {fimTeste}. Você decide no último dia se quer continuar; sem confirmação, o plano volta ao Free e não será criada cobrança recorrente.</p>
+        ) : fimTeste ? (
+          <p className="text-sm text-slate-600">Trial gratuito até {fimTeste}. Esta assinatura já está vinculada ao Asaas; cancele antes do vencimento se não quiser continuar.</p>
         ) : null}
         {!status.cancelamentoPendente && status.statusLabel === "inadimplente" ? (
           <p className="text-sm text-red-700">A fatura venceu e os recursos do plano foram suspensos. Pague para reativar.</p>
@@ -36,6 +39,7 @@ export function StatusAssinaturaAviso({ status }: { status: StatusAssinatura }) 
           <p role="status" className="text-sm text-amber-800">Há um cancelamento aguardando confirmação. A assinatura solicitada ainda pode estar ativa; tentaremos novamente automaticamente.</p>
         ) : null}
       </div>
+      <DecidirContinuacaoTrial status={status} />
       {podePagar ? <LinkPagamento /> : null}
     </div>
   );

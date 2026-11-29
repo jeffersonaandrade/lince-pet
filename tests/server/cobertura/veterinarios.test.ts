@@ -428,7 +428,7 @@ describe('searchVeterinarios', () => {
   it('sem filtros: só o CRMV aprovado, ordena vet_pro antes de vet_starter e não filtra por créditos', async () => {
     await expect(searchVeterinarios({})).resolves.toEqual([])
     const sql = sqlDaBusca()
-    expect(sql.sql).toMatch(/WHERE v\.crmv_status = \?\s+ORDER BY/)
+    expect(sql.sql).toMatch(/WHERE v\.crmv_status = \?\s+AND EXISTS \(SELECT 1 FROM users u WHERE u\.id = v\.user_id AND u\.is_test_account = false\)\s+ORDER BY/)
     expect(sql.values).toEqual(['aprovado'])
     expect(sql.sql).not.toMatch(/creditos/i)
     const pro = sql.sql.indexOf("WHEN v.subscription_plan_code IN ('vet_pro', 'pro_plus') THEN 1")

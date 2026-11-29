@@ -39,7 +39,7 @@
     "lucide-react": "^0.542.0",
     "luxon": "^3.7.2",
     "moment": "^2.30.1",
-    "next": "16.4.2",
+    "next": "^16.4.6",
     "prisma": "^7.10.1",
     "react": "19.2.9",
     "react-big-calendar": "^1.19.4",

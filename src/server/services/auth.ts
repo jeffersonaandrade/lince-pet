@@ -35,8 +35,10 @@ export async function tokenFor(user: {
   sobrenome: string | null
   userType: string
   tokenVersion?: number
+  ativo?: number | null
   redefinicaoSenhaObrigatoria?: boolean
 }) {
+  if (user.ativo === 0) throw new HttpError(403, { message: 'Conta desativada.' })
   if (user.redefinicaoSenhaObrigatoria) throw new HttpError(403, { message: 'Redefina sua senha pelo novo e-mail antes de acessar a conta recuperada.' })
   return generateToken({
     id: user.id,
