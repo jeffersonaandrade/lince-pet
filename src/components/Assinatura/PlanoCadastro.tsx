@@ -31,17 +31,22 @@ export function EscolhaPlanoCadastro({ tipo, selecionado, onEscolha }: {
     <fieldset className="m-0 min-w-0 space-y-3 border-0 p-0">
       <legend className="font-[family-name:var(--font-heading)] text-lg font-semibold text-slate-700">Escolha seu plano</legend>
       <p className="text-sm text-slate-600">Gratuito: 5 agendamentos por mês, sem mensalidade. Pro: agendamentos ilimitados, com assinatura mensal.</p>
-      {planos.some(p => (p.trialDays ?? 0) > 0 && p.priceCents > 0)
-        ? <p className="text-lg font-bold text-orange-600">Promoção de inauguração: 3 meses grátis na primeira assinatura Pro até domingo 23:59.</p>
-        : <p className="text-sm text-slate-600">Sem período de teste nos planos individuais.</p>}
+      {!planos.some(p => (p.trialDays ?? 0) >= 85 && p.priceCents > 0) && <p className="text-sm text-slate-600">Sem período de teste nos planos individuais.</p>}
       {erro ? <p role="alert">Não foi possível carregar os planos. <button type="button" className="underline" onClick={() => { setErro(false); setTentativa(v => v + 1); }}>Tentar novamente</button></p> : planos.length === 0 ? <p role="status">Carregando planos...</p> : null}
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         {planos.map(plano => {
           const card = cartaoDePlano(plano);
+          const temPromocaoDeInauguracao = card.trialDays >= 85 && card.priceCents > 0;
+          const beneficios = temPromocaoDeInauguracao
+            ? card.benefits.filter(beneficio => beneficio !== "3 meses grátis na inauguração")
+            : card.benefits;
           return <label key={plano.code} className={`min-w-0 cursor-pointer rounded-2xl border p-4 ${selecionado?.code === plano.code ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-slate-200 bg-white"}`}>
             <span className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-lg font-semibold text-slate-700"><Image src={card.iconPath} alt="" width={32} height={32} /><input type="radio" className="accent-[var(--primary)]" name="planoCadastro" aria-label={plano.name} value={plano.code} checked={selecionado?.code === plano.code} onChange={() => onEscolha(plano)} />{plano.name}</span>
             <p className="my-2 text-xl font-bold text-[var(--primary)]">{plano.priceCents === 0 ? "Grátis" : `${precoMensal(plano.priceCents)}/mês`}</p>
-            <ul className="space-y-1 text-sm text-slate-600">{card.benefits.map(beneficio => <li key={beneficio} className="flex gap-2"><span aria-hidden="true" className="text-[var(--primary)]">✓</span>{beneficio}</li>)}</ul>
+            <ul className="space-y-1 text-sm text-slate-600">{beneficios.map(beneficio => <li key={beneficio} className="flex gap-2"><span aria-hidden="true" className="text-[var(--primary)]">✓</span>{beneficio}</li>)}</ul>
+            {temPromocaoDeInauguracao
+              ? <p className="mt-3 text-lg font-bold text-orange-600">Promoção de inauguração: 3 meses grátis na primeira assinatura Pro até domingo 23:59.</p>
+              : null}
           </label>;
         })}
       </div>
