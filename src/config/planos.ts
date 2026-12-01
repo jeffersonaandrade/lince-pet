@@ -146,7 +146,7 @@ export function cartaoDePlano(plan: PlanoAssinatura): PlanoMetadata & { priceCen
     iconPath: apresentacao?.iconPath ?? ICONES[Math.min(Math.max(prioridade, 0), ICONES.length - 1)],
     defaultPrice: formatarPrecoPlano(plan.priceCents),
     buttonText: apresentacao?.buttonText ?? 'Assinar plano',
-    benefits: [...(apresentacao?.benefits?.length ? apresentacao.benefits : beneficiosDasFeatures(plan.features)), ...((plan.trialDays ?? 0) > 0 ? [(plan.trialDays ?? 0) >= 85 ? '3 meses grátis na inauguração' : `Teste grátis por ${plan.trialDays} dias`] : [])],
+    benefits: [...(apresentacao?.benefits?.length ? apresentacao.benefits : beneficiosDasFeatures(plan.features)), ...((plan.trialDays ?? 0) > 0 ? [(plan.trialDays ?? 0) >= 85 ? '3 meses grátis' : `Teste grátis por ${plan.trialDays} dias`] : [])],
     priceCents: plan.priceCents,
     trialDays: plan.trialDays ?? 0,
   }

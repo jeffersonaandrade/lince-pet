@@ -441,14 +441,14 @@ describe('searchVeterinarios', () => {
   it('monta todos os filtros com parâmetros (sem interpolar texto do usuário)', async () => {
     await searchVeterinarios({ search: 'Ana', cidade: 'Recife', estado: 'PE', especialidade: 'Cardio', plano: 'Pet Love' })
     const sql = sqlDaBusca()
-    expect(sql.values).toEqual(['aprovado', '%Ana%', '%Ana%', '%Recife%', 'PE', '%Cardio%', '%Pet Love%'])
+    expect(sql.values).toEqual(['aprovado', '%Ana%', '%Ana%', '%Recife%', '%Recife%', 'PE', 'PE', '%Cardio%', '%Pet Love%'])
     expect(sql.text).toContain('v.crmv_status = $1')
     expect(sql.text).toContain("CONCAT(u.nome, ' ', u.sobrenome) ILIKE $2) OR v.bio ILIKE $3")
     expect(sql.text).toContain('e.cidade ILIKE $4')
-    expect(sql.text).toContain('e.estado = $5')
-    expect(sql.text).toContain("er.entidade_tipo = 'veterinario' AND es.nome ILIKE $6")
-    expect(sql.text).toContain('vp.veterinario_id = v.id AND p.name ILIKE $7')
-    expect(sql.sql.match(/ AND EXISTS/g)?.length).toBeGreaterThanOrEqual(4)
+    expect(sql.text).toContain('e.estado = $6')
+    expect(sql.text).toContain("er.entidade_tipo = 'veterinario' AND es.nome ILIKE $8")
+    expect(sql.text).toContain('vp.veterinario_id = v.id AND p.name ILIKE $9')
+    expect(sql.sql.match(/ AND EXISTS/g)?.length).toBeGreaterThanOrEqual(3)
     expect(sql.sql).not.toContain('Ana')
     expect(sql.sql).not.toMatch(/creditos/i)
   })
@@ -456,7 +456,7 @@ describe('searchVeterinarios', () => {
   it('filtro único: só a condição correspondente', async () => {
     await searchVeterinarios({ estado: 'SP' })
     const sql = sqlDaBusca()
-    expect(sql.values).toEqual(['aprovado', 'SP'])
+    expect(sql.values).toEqual(['aprovado', 'SP', 'SP'])
     expect(sql.sql).not.toContain('ILIKE')
   })
 
@@ -483,7 +483,7 @@ describe('searchVeterinarios', () => {
       fotoUrl: null,
       cidade: 'Cidade não informada',
       estado: 'UF',
-      endereco: 'Endereço não informado',
+      endereco: 'Local não divulgado',
       especialidades: [],
       crmv: 'CRMV não informado',
       bio: 'Veterinário especializado no cuidado de animais de estimação.',
@@ -496,7 +496,10 @@ describe('searchVeterinarios', () => {
       creditos: 0,
       locations: [],
       atendeOnline: false,
+      atendePresencial: false,
       atendeDomicilio: false,
+      atendimentoBairro: null,
+      raioKm: null,
       precoConsultaDomicilio: 0,
       horariosDomicilio: {},
       duracaoPresencialMin: 30,
@@ -546,6 +549,7 @@ describe('getVeterinarioById', () => {
         crmv: '123',
         bio: 'Bio',
         creditos: 7,
+        atendePresencial: 1,
         atendeOnline: 1,
         precoConsultaOnline: 80,
         horariosOnline: '{"ter":["10:00"]}',
@@ -616,6 +620,51 @@ describe('getVeterinarioById', () => {
     expect(vet.cidade).toBe('Recife')
   })
 
+  it('atendimento somente domiciliar não publica endereço residencial', async () => {
+    prismaMock.veterinario.findMany.mockResolvedValueOnce([{
+      id: 'vet-domicilio',
+      atendePresencial: 0,
+      atendeDomicilio: 1,
+      atendimentoCidade: 'Recife',
+      atendimentoEstado: 'PE',
+      atendimentoBairro: 'Boa Vista',
+      raioKm: 10,
+      precoConsultaDomicilio: 150,
+      enderecos: [endereco({ nomeClinica: 'Domicílio' })],
+    }])
+
+    const vet = await getVeterinarioById('vet-domicilio')
+    expect(vet).toMatchObject({
+      endereco: 'Atendimento a domicílio em Boa Vista - Recife - PE (raio de 10 km)',
+      cidade: 'Recife',
+      estado: 'PE',
+      preco: 150,
+      atendeDomicilio: true,
+      locations: [],
+    })
+    expect(JSON.stringify(vet)).not.toContain('Rua A')
+  })
+
+  it('perfil híbrido publica o endereço da clínica e omite registro antigo de domicílio', async () => {
+    prismaMock.veterinario.findMany.mockResolvedValueOnce([{
+      id: 'vet-hibrido',
+      user: { rua: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Recife', estado: 'PE' },
+      atendePresencial: 1,
+      atendeDomicilio: 1,
+      precoConsultaDomicilio: 150,
+      enderecos: [
+        endereco({ id: 'casa', nomeClinica: 'Consultório Particular', isPrimary: 1 }),
+        endereco({ id: 'clinica', nomeClinica: 'Clínica Central', rua: 'Rua Pública', isPrimary: 0 }),
+      ],
+    }])
+
+    const vet = await getVeterinarioById('vet-hibrido')
+    expect(vet.endereco).toBe('Rua Pública, 10, Recife')
+    expect(vet.locations).toHaveLength(1)
+    expect(vet.locations[0]).toMatchObject({ id: 'clinica', nomeClinica: 'Clínica Central' })
+    expect(JSON.stringify(vet)).not.toContain('Rua A')
+  })
+
   it('só online e sem endereços: preço vem de precoConsultaOnline', async () => {
     prismaMock.veterinario.findMany.mockResolvedValueOnce([
       { id: 'v', atendeOnline: 1, precoConsultaOnline: 70, enderecos: [], horariosOnline: { seg: [] } },
@@ -628,7 +677,7 @@ describe('getVeterinarioById', () => {
 
   it('sem endereço primário usa o primeiro; online sem preço vira 0', async () => {
     prismaMock.veterinario.findMany.mockResolvedValueOnce([
-      { id: 'v', atendeOnline: 0, enderecos: [endereco({ id: 'e1', precoConsulta: 90 })] },
+      { id: 'v', atendePresencial: 1, atendeOnline: 0, enderecos: [endereco({ id: 'e1', precoConsulta: 90 })] },
     ])
     const vet = await getVeterinarioById('v')
     expect(vet.cidade).toBe('Recife')

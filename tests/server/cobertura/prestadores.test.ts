@@ -63,6 +63,9 @@ const prestador = (over: Record<string, unknown> = {}) =>
     atendeDomicilio: 1,
     atendeLocalProprio: 0,
     raioKm: 5,
+    atendimentoCidade: 'Recife',
+    atendimentoEstado: 'PE',
+    atendimentoBairro: 'Boa Viagem',
     horarios: null,
     subscriptionPlanCode: 'free',
     tipoServico: TIPO,
@@ -245,16 +248,25 @@ describe('salvarPasso1', () => {
     atende_local_proprio: false,
   }
 
-  it('grava endereço normalizado e locais de atendimento numa transação, avançando o passo', async () => {
-    await salvarPasso1(prestador(), { ...corpo, bairro: 'Centro', raio_km: 10 })
+  it('atendimento domiciliar salva cidade/UF como área e não guarda endereço residencial', async () => {
+    await salvarPasso1(prestador(), { ...corpo, bairro_atendimento: 'Centro', raio_km: 10 })
     const [ops] = prismaMock.$transaction.mock.calls[0]
     expect(ops).toHaveLength(2)
     const userArgs = prismaMock.user.update.mock.calls[0][0]
     expect(userArgs.where).toEqual({ id: 'u-1' })
-    expect(userArgs.data).toMatchObject({ cep: '50000000', rua: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Recife', estado: 'PE' })
+    expect(userArgs.data).toMatchObject({ cep: null, rua: null, numero: null, bairro: null, cidade: null, estado: null })
     const prestArgs = prismaMock.prestador.update.mock.calls[0][0]
     expect(prestArgs.where).toEqual({ id: 'pr-1' })
-    expect(prestArgs.data).toMatchObject({ atendeDomicilio: 1, atendeLocalProprio: 0, raioKm: 10, onboardingStep: 2 })
+    expect(prestArgs.data).toMatchObject({ atendeDomicilio: 1, atendeLocalProprio: 0, atendimentoCidade: 'Recife', atendimentoEstado: 'PE', atendimentoBairro: 'Centro', raioKm: 10, onboardingStep: 2 })
+  })
+
+  it('permite concluir o passo domiciliar sem endereço residencial usando bairro-base', async () => {
+    await salvarPasso1(prestador(), {
+      cidade: 'Recife', estado: 'PE', bairro_atendimento: 'Boa Viagem', raio_km: 10, atende_domicilio: true, atende_local_proprio: false,
+    })
+    expect(prismaMock.user.update.mock.calls[0][0].data).toMatchObject({
+      cep: null, rua: null, numero: null, bairro: null, cidade: null, estado: null,
+    })
   })
 
   it('sem bairro e raio grava null; não regride o passo de quem já está adiante', async () => {
@@ -272,6 +284,15 @@ describe('salvarPasso1', () => {
     const e = await erroDe(salvarPasso1(prestador(), { ...corpo, atende_domicilio: false }))
     expect(e!.status).toBe(422)
     expect(e!.message).toBe('Escolha atender em domicílio, em local próprio ou os dois')
+    expect(prismaMock.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('exige endereço público quando atende em espaço próprio', async () => {
+    const e = await erroDe(salvarPasso1(prestador(), {
+      cidade: 'Recife', estado: 'PE', atende_domicilio: true, atende_local_proprio: true,
+    }))
+    expect(e!.status).toBe(422)
+    expect(e!.message).toBe('Para atender em local próprio, informe o endereço público do espaço')
     expect(prismaMock.$transaction).not.toHaveBeenCalled()
   })
 
@@ -322,10 +343,9 @@ describe('salvarPasso3', () => {
 
   it('conclui o onboarding com bio, grade e foto', async () => {
     prismaMock.servicoOferecido.count.mockResolvedValueOnce(2)
-    prismaMock.user.findUnique.mockResolvedValueOnce({ cidade: 'Recife' })
     await salvarPasso3(prestador(), corpo, 'https://cdn/foto.png')
     expect(prismaMock.servicoOferecido.count).toHaveBeenCalledWith({ where: { prestadorId: 'pr-1', ativo: 1 } })
-    expect(prismaMock.user.findUnique).toHaveBeenCalledWith({ where: { id: 'u-1' }, select: { cidade: true } })
+    expect(prismaMock.user.findUnique).not.toHaveBeenCalled()
     const args = prismaMock.prestador.update.mock.calls[0][0]
     expect(args.where).toEqual({ id: 'pr-1' })
     expect(args.data).toMatchObject({
@@ -339,7 +359,6 @@ describe('salvarPasso3', () => {
 
   it('sem foto não sobrescreve a foto atual', async () => {
     prismaMock.servicoOferecido.count.mockResolvedValueOnce(1)
-    prismaMock.user.findUnique.mockResolvedValueOnce({ cidade: 'Recife' })
     await salvarPasso3(prestador(), corpo, null)
     expect(prismaMock.prestador.update.mock.calls[0][0].data).not.toHaveProperty('fotoUrl')
   })
@@ -352,10 +371,9 @@ describe('salvarPasso3', () => {
   })
 
   it('exige endereço (cidade) preenchido', async () => {
-    prismaMock.servicoOferecido.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1)
-    prismaMock.user.findUnique.mockResolvedValueOnce({ cidade: null }).mockResolvedValueOnce(null)
-    expect((await erroDe(salvarPasso3(prestador(), corpo)))!.message).toBe('Preencha o endereço de atendimento antes de concluir')
-    expect((await erroDe(salvarPasso3(prestador(), corpo)))!.message).toBe('Preencha o endereço de atendimento antes de concluir')
+    prismaMock.servicoOferecido.count.mockResolvedValueOnce(1)
+    prismaMock.user.findUnique.mockResolvedValueOnce({ cidade: null })
+    expect((await erroDe(salvarPasso3(prestador({ atendimentoCidade: null }), corpo)))!.message).toBe('Informe a cidade da área de atendimento antes de concluir')
     expect(prismaMock.prestador.update).not.toHaveBeenCalled()
   })
 
@@ -408,6 +426,8 @@ describe('serializePrestadorPublico', () => {
       atende_domicilio: true,
       atende_local_proprio: false,
       raio_km: 5,
+      area_atendimento: { cidade: 'Recife', estado: 'PE', bairro: 'Boa Viagem' },
+      deslocamento_min: undefined,
       horarios: { '1': ['08:00', '18:00'] },
       servicos: [
         { id: 's1', nome: 'Banho', descricao: null, preco: 45.5, duracao_min: 60 },
@@ -432,6 +452,14 @@ describe('serializePrestadorPublico', () => {
     expect(serializePrestadorPublico(publico({ fotoUrl: 'prest.png' })).foto_url).toBe('prest.png')
   })
 
+  it('publica o bairro-base informado, sem publicar rua/número residenciais', () => {
+    const r = serializePrestadorPublico(publico({ atendeDomicilio: 1, atendeLocalProprio: 1 }))
+    expect(r.bairro).toBe('Boa Viagem')
+    expect(JSON.stringify(r)).not.toContain('Rua secreta')
+    expect(r).not.toHaveProperty('rua')
+    expect(r).not.toHaveProperty('numero')
+  })
+
   it('serializeServico converte preço decimal em número', () => {
     expect(serializeServico({ id: 's', nome: 'X', descricao: 'd', preco: new Prisma.Decimal('12.30'), duracaoMin: null } as never)).toEqual({
       id: 's',
@@ -448,7 +476,7 @@ describe('buscarPrestadores', () => {
     prismaMock.prestador.findMany.mockResolvedValueOnce([publico()])
     const r = await buscarPrestadores({})
     const args = prismaMock.prestador.findMany.mock.calls[0][0]
-    expect(args.where).toEqual({ onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } })
+    expect(args.where).toEqual({ AND: [{ onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } }] })
     expect(args.orderBy).toEqual({ createdAt: 'desc' })
     expect(args.include).toMatchObject({ servicos: { where: { ativo: 1 }, orderBy: { preco: 'asc' } } })
     expect(r).toHaveLength(1)
@@ -459,8 +487,11 @@ describe('buscarPrestadores', () => {
     prismaMock.prestador.findMany.mockResolvedValueOnce([])
     await buscarPrestadores({ tipo: 'passeador', cidade: 'reci', estado: 'pe', search: 'bia' })
     expect(prismaMock.prestador.findMany.mock.calls[0][0].where).toEqual({
-      onboardingComplete: 1,
-      user: { ativo: 1, isTestAccount: false, cidade: { contains: 'reci', mode: 'insensitive' }, estado: 'PE' },
+      AND: [
+        { onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } },
+        { OR: [{ atendimentoCidade: { contains: 'reci', mode: 'insensitive' } }, { atendeLocalProprio: 1, user: { cidade: { contains: 'reci', mode: 'insensitive' } } }] },
+        { OR: [{ atendimentoEstado: 'PE' }, { atendeLocalProprio: 1, user: { estado: 'PE' } }] },
+      ],
       tipoServico: { slug: 'passeador' },
       OR: [
         { bio: { contains: 'bia', mode: 'insensitive' } },
@@ -512,9 +543,11 @@ describe('perfilDoPrestador', () => {
       atende_domicilio: true,
       atende_local_proprio: false,
       raio_km: 5,
+      deslocamento_min: undefined,
+      area_atendimento: { cidade: 'Recife', estado: 'PE', bairro: 'Boa Viagem' },
       horarios: { '1': ['08:00', '18:00'] },
       subscription_plan_code: 'free',
-      endereco: { cep: '50000000', rua: 'Rua A', numero: '10', bairro: null, cidade: 'Recife', estado: 'PE' },
+      endereco: { cep: null, rua: null, numero: null, bairro: null, cidade: null, estado: null },
       servicos: [{ id: 's1', nome: 'Banho', descricao: null, preco: 50, duracao_min: 60 }],
     })
   })

@@ -17,6 +17,7 @@ export type PrestadorPublico = {
   atende_domicilio: boolean;
   atende_local_proprio: boolean;
   raio_km: number | null;
+  area_atendimento: { cidade: string | null; estado: string | null; bairro: string | null };
   deslocamento_min?: number;
   horarios: Grade;
   servicos: Servico[];
@@ -39,6 +40,7 @@ export type PerfilPrestador = {
   atende_local_proprio: boolean;
   raio_km: number | null;
   deslocamento_min: number;
+  area_atendimento: { cidade: string | null; estado: string | null; bairro: string | null };
   horarios: Grade;
   subscription_plan_code: string;
   endereco: {
@@ -122,12 +124,13 @@ export const PrestadoresService = {
   },
 
   async salvarEndereco(data: {
-    cep: string;
-    rua: string;
-    numero: string;
+    cep?: string;
+    rua?: string;
+    numero?: string;
     bairro?: string;
     cidade: string;
     estado: string;
+    bairro_atendimento?: string;
     atende_domicilio: boolean;
     atende_local_proprio: boolean;
     raio_km?: number | null;

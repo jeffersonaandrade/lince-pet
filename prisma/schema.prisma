@@ -197,6 +197,10 @@ model Veterinario {
   deslocamentoMin           Int       @default(40) @map("deslocamento_min")
   horariosDomicilio          Json?     @map("horarios_domicilio")
   precoConsultaDomicilio     Decimal?  @map("preco_consulta_domicilio") @db.Decimal(10, 2)
+  atendimentoCidade          String?   @map("atendimento_cidade") @db.VarChar(100)
+  atendimentoEstado           String?   @map("atendimento_estado") @db.VarChar(2)
+  atendimentoBairro           String?   @map("atendimento_bairro") @db.VarChar(100)
+  raioKm                     Int?      @map("raio_km")
   precoConsulta              Decimal?  @map("preco_consulta") @db.Decimal(10, 2)
   onboardingComplete         Int?      @default(0) @map("onboarding_complete") @db.SmallInt
   onboardingStep             Int?      @default(1) @map("onboarding_step")
@@ -323,6 +327,9 @@ model Prestador {
   atendeDomicilio            Int       @default(1) @map("atende_domicilio") @db.SmallInt
   atendeLocalProprio         Int       @default(0) @map("atende_local_proprio") @db.SmallInt
   raioKm                     Int?      @map("raio_km")
+  atendimentoCidade          String?   @map("atendimento_cidade") @db.VarChar(100)
+  atendimentoEstado          String?   @map("atendimento_estado") @db.VarChar(2)
+  atendimentoBairro          String?   @map("atendimento_bairro") @db.VarChar(100)
   /// Buffer antes/depois de pedido a domicílio (minutos), igual ao veterinário.
   deslocamentoMin            Int       @default(40) @map("deslocamento_min")
   /// { "1": ["08:00", "18:00"], ... } (0=domingo); dia ausente = não atende

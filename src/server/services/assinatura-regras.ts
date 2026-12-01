@@ -13,26 +13,15 @@ export type TipoAssinante = keyof typeof PLANOS_POR_TIPO
 
 export const planoServePara = (code: string, tipo: TipoAssinante) => PLANOS_POR_TIPO[tipo].includes(code)
 
-/** Inauguração: 3 meses grátis na 1ª assinatura paga, de sex 27/11 a dom 29/11/2026 23:59 (Brasília). */
+/** Promoção sem prazo final: 3 meses grátis na primeira assinatura paga elegível. */
 export const PROMO_INAUGURACAO_TRIAL_DIAS = 90
 export const PROMO_INAUGURACAO_INICIO = DateTime.fromObject(
   { year: 2026, month: 11, day: 27, hour: 0, minute: 0, second: 0 },
   { zone: 'America/Sao_Paulo' },
 )
-export const PROMO_INAUGURACAO_FIM = DateTime.fromObject(
-  { year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59, millisecond: 999 },
-  { zone: 'America/Sao_Paulo' },
-)
 
 export function promocaoInauguracaoAtiva(agora: DateTime = DateTime.now().setZone('America/Sao_Paulo')) {
-  return agora >= PROMO_INAUGURACAO_INICIO && agora <= PROMO_INAUGURACAO_FIM
-}
-
-/** Contas Free criadas durante a campanha mantêm o direito de ativar o trial depois do encerramento. */
-export function contaCriadaDurantePromocao(criadoEm: Date | null | undefined) {
-  if (!criadoEm) return false
-  const data = DateTime.fromJSDate(criadoEm).setZone('America/Sao_Paulo')
-  return data >= PROMO_INAUGURACAO_INICIO && data <= PROMO_INAUGURACAO_FIM
+  return agora >= PROMO_INAUGURACAO_INICIO
 }
 
 /** Mantém o trial disponível até 23:59:59 no último dia, no horário de Brasília. */
@@ -41,21 +30,18 @@ export function fimDoTrial(agora: Date, dias: number) {
 }
 
 /**
- * Dias de teste na contratação: na promoção de inauguração, 90 para qualquer tipo;
- * fora dela, só clínica usa o trial do catálogo (14); individuais ficam em 0.
+ * Dias de teste na contratação: a promoção atual oferece 90 dias para qualquer tipo.
  */
 export function diasDeTesteNaContratacao(
   tipo: TipoAssinante,
   trialDaysDoCatalogo: number | null | undefined,
   jaTeveAssinaturaPaga: boolean,
   agora: DateTime = DateTime.now().setZone('America/Sao_Paulo'),
-  contaFreeCriadaNaPromocao = false,
   jaUsouTrial = false,
 ) {
   if (jaTeveAssinaturaPaga || jaUsouTrial) return 0
-  if (promocaoInauguracaoAtiva(agora) || contaFreeCriadaNaPromocao) return PROMO_INAUGURACAO_TRIAL_DIAS
-  if (tipo === 'clinica') return Math.max(0, trialDaysDoCatalogo ?? 0)
-  return 0
+  if (promocaoInauguracaoAtiva(agora)) return PROMO_INAUGURACAO_TRIAL_DIAS
+  return tipo === 'clinica' ? Math.max(0, trialDaysDoCatalogo ?? 0) : 0
 }
 
 export type StatusAssinatura = 'active' | 'pending' | 'canceled' | 'past_due' | 'expired' | 'cancel_pending'
