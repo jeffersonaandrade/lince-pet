@@ -87,7 +87,10 @@ interface Veterinario {
     verified: boolean;
   }>;
   atendeOnline?: boolean;
+  atendePresencial?: boolean;
   atendeDomicilio?: boolean;
+  atendimentoBairro?: string | null;
+  raioKm?: number | null;
   precoConsultaDomicilio?: number;
   horariosDomicilio?: Record<string, string[]>;
   precoConsultaOnline?: number;
@@ -202,7 +205,10 @@ export default function VeterinarioProfile() {
           preco: vetData.preco,
           clinica: vetData.clinica ?? undefined,
           atendeOnline: vetData.atendeOnline,
+          atendePresencial: vetData.atendePresencial,
           atendeDomicilio: vetData.atendeDomicilio,
+          atendimentoBairro: vetData.atendimentoBairro,
+          raioKm: vetData.raioKm,
           precoConsultaDomicilio: Number(vetData.precoConsultaDomicilio || 0),
           horariosDomicilio: normalizarGrade(vetData.horariosDomicilio),
           precoConsultaOnline: Number(vetData.precoConsultaOnline || 0),
@@ -722,6 +728,22 @@ export default function VeterinarioProfile() {
                         </div>
                       </div>
                     ))
+                  ) : !veterinario.locations?.length ? (
+                    <div className={styles.locationCard}>
+                      <div className={styles.locationMapPreview}>
+                        <MapPin size={32} />
+                      </div>
+                      <div className={styles.locationInfo}>
+                        <div className={styles.locationName}>
+                          {veterinario.atendeDomicilio ? "Atendimento a domicílio" : "Atendimento online"}
+                        </div>
+                        <p className={styles.locationAddress}>
+                          {veterinario.atendeDomicilio
+                            ? `Atende em ${[veterinario.atendimentoBairro, veterinario.cidade, veterinario.estado].filter(Boolean).join(" - ")}${veterinario.raioKm ? ` (raio de ${veterinario.raioKm} km)` : ""}`
+                            : "Consultas realizadas por teleatendimento"}
+                        </p>
+                      </div>
+                    </div>
                   ) : (
                     <div className={styles.locationCard}>
                       <div className={styles.locationMapPreview}>

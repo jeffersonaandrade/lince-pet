@@ -36,6 +36,21 @@ import AgendaConfig from "@/components/AgendaConfig/AgendaConfig";
 import GradeSemanalEditor from "@/components/GradeHorarios/GradeSemanalEditor";
 
 const DIAS_LOCAL_KEYS = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"] as const;
+const ehLocalDomiciliar = (nome?: string | null) =>
+  nome?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === "domicilio";
+const ehEnderecoResidencial = (
+  endereco: { nomeClinica?: string | null; rua?: string | null; numero?: string | null; cidade?: string | null; estado?: string | null },
+  veterinario: { atendeDomicilio?: number | null; user?: { rua?: string | null; numero?: string | null; cidade?: string | null; estado?: string | null } | null }
+) => {
+  if (ehLocalDomiciliar(endereco.nomeClinica)) return true;
+  const residencial = veterinario.user;
+  if (!veterinario.atendeDomicilio || !residencial?.rua || !residencial.numero) return false;
+  const normalizar = (texto?: string | null) => texto?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() || "";
+  return normalizar(endereco.rua) === normalizar(residencial.rua)
+    && normalizar(endereco.numero) === normalizar(residencial.numero)
+    && normalizar(endereco.cidade) === normalizar(residencial.cidade)
+    && normalizar(endereco.estado) === normalizar(residencial.estado);
+};
 const DIAS_LOCAL_NOMES = [
   "Segunda-feira",
   "Terça-feira",
@@ -82,7 +97,6 @@ interface LocationModalData {
   estado: string;
   precoConsulta: string;
   nomeClinica: string;
-  isDomicilio: boolean;
   fotoUrl?: string;
   horariosDisponibilidade: {
     [key: string]: string[];
@@ -158,7 +172,6 @@ export default function OnboardingPage() {
       estado: "",
       precoConsulta: "",
       nomeClinica: "",
-      isDomicilio: false,
       horariosDisponibilidade: {
         segunda: [],
         terca: [],
@@ -292,7 +305,6 @@ export default function OnboardingPage() {
       estado: location.estado,
       precoConsulta: String(location.precoConsulta ?? ""),
       nomeClinica: location.nomeClinica || "",
-      isDomicilio: location.nomeClinica === "Domicílio",
       fotoUrl: location.fotoUrl || "",
       horariosDisponibilidade: {
         segunda: location.horariosDisponibilidade?.segunda || [],
@@ -320,7 +332,6 @@ export default function OnboardingPage() {
       estado: "",
       precoConsulta: "",
       nomeClinica: "",
-      isDomicilio: false,
       fotoUrl: "",
       horariosDisponibilidade: {
         segunda: [],
@@ -376,9 +387,7 @@ export default function OnboardingPage() {
       return;
     }
 
-    const nomeFinal = locationModalData.isDomicilio
-      ? "Domicílio"
-      : locationModalData.nomeClinica.trim() || `${locationModalData.rua}, ${locationModalData.numero}`;
+    const nomeFinal = locationModalData.nomeClinica.trim() || `${locationModalData.rua}, ${locationModalData.numero}`;
 
     setError(null);
     const locationData: LocationData = {
@@ -424,7 +433,6 @@ export default function OnboardingPage() {
       estado: "",
       precoConsulta: "",
       nomeClinica: "",
-      isDomicilio: false,
       fotoUrl: "",
       horariosDisponibilidade: {
         segunda: [],
@@ -529,7 +537,9 @@ export default function OnboardingPage() {
           }
 
           // Process locations from enderecos (addresses) in the user data
-          let processedLocations = (veterinarioData.enderecos || []).map(
+          const processedLocations = (veterinarioData.enderecos || []).filter(
+            (endereco: EnderecoData) => !ehEnderecoResidencial(endereco, veterinarioData)
+          ).map(
             (endereco: EnderecoData) => {
               // Convert availability format from {day: [{inicio: "09:00", fim: "17:00"}]} to {day: ["09:00", "09:30", ...]}
               const horariosDisponibilidade: { [key: string]: string[] } = {
@@ -601,39 +611,6 @@ export default function OnboardingPage() {
               };
             }
           );
-
-          // If no enderecos exist but user has address information, create a default location
-          if (processedLocations.length === 0 && veterinarioData.user) {
-            const userData = veterinarioData.user;
-            if (
-              userData.cep &&
-              userData.rua &&
-              userData.numero &&
-              userData.cidade &&
-              userData.estado &&
-              userData.bairro
-            ) {
-              processedLocations = [
-                {
-                  rua: userData.rua,
-                  numero: userData.numero,
-                  bairro: userData.bairro,
-                  cidade: userData.cidade,
-                  estado: userData.estado,
-                  cep: userData.cep,
-                  horariosDisponibilidade: {
-                    segunda: [],
-                    terca: [],
-                    quarta: [],
-                    quinta: [],
-                    sexta: [],
-                    sabado: [],
-                    domingo: [],
-                  },
-                },
-              ];
-            }
-          }
 
           setFormData((prevData) => ({
             ...prevData,
@@ -844,8 +821,11 @@ export default function OnboardingPage() {
                 : "";
 
             // Process locations from enderecos (addresses) in the user data
-            let processedLocations = (veterinarioData.enderecos || []).map(
+            const processedLocations = (veterinarioData.enderecos || []).filter(
+              (endereco: { nomeClinica?: string | null; rua?: string | null; numero?: string | null; cidade?: string | null; estado?: string | null }) => !ehEnderecoResidencial(endereco, veterinarioData)
+            ).map(
               (endereco: {
+                nomeClinica?: string | null;
                 rua: string;
                 numero: string;
                 bairro: string;
@@ -929,39 +909,6 @@ export default function OnboardingPage() {
                 };
               }
             );
-
-            // If no enderecos exist but user has address information, create a default location
-            if (processedLocations.length === 0 && veterinarioData.user) {
-              const userData = veterinarioData.user;
-              if (
-                userData.cep &&
-                userData.rua &&
-                userData.numero &&
-                userData.cidade &&
-                userData.estado &&
-                userData.bairro
-              ) {
-                processedLocations = [
-                  {
-                    rua: userData.rua,
-                    numero: userData.numero,
-                    bairro: userData.bairro,
-                    cidade: userData.cidade,
-                    estado: userData.estado,
-                    cep: userData.cep,
-                    horariosDisponibilidade: {
-                      segunda: [],
-                      terca: [],
-                      quarta: [],
-                      quinta: [],
-                      sexta: [],
-                      sabado: [],
-                      domingo: [],
-                    },
-                  },
-                ];
-              }
-            }
 
             setFormData((prevData) => ({
               ...prevData,
@@ -1367,7 +1314,7 @@ export default function OnboardingPage() {
                       Atendimento Presencial
                     </div>
                     <div className={styles.visitTypeDescription}>
-                      Consultas na sua clínica ou em domicílio
+                      Consultas em clínica ou consultório
                     </div>
                   </div>
                 </div>
@@ -1434,9 +1381,20 @@ export default function OnboardingPage() {
                 )}
               </div>
 
+              {domicilioAtivo && !formData.visitTypes.presencial ? (
+                <p role="note" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                  Para atender a domicílio, não cadastre seu endereço residencial. O endereço do tutor será informado no agendamento. Você pode continuar sem cadastrar um endereço profissional.
+                </p>
+              ) : null}
+
               {/* Locations section - only show when presencial is selected */}
               {formData.visitTypes.presencial && (
                 <div className={styles.locationsSection}>
+                  {domicilioAtivo ? (
+                    <p role="note" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                      Cadastre aqui somente o endereço público da clínica ou consultório, que aparecerá para os tutores. Não informe seu endereço residencial para atendimentos domiciliares; o tutor informará o próprio endereço ao agendar.
+                    </p>
+                  ) : null}
                   <div className={styles.locationsSectionHeader}>
                     <h4 className={styles.locationsTitle}>Seus locais</h4>
                     <button
@@ -1728,32 +1686,23 @@ export default function OnboardingPage() {
 
                 <div className={styles.modalForm}>
 
-                  {/* Nome do Local e Domicílio */}
-                  <div className={styles.inputGroup} style={{ marginBottom: 20 }}>
-                    <label className={styles.label} style={{ fontSize: '1.1rem', fontWeight: 600 }}>Nome do Local</label>
-                    <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: 8, marginTop: -4 }}>Como seus clientes identificarão este endereço?</p>
+                  <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                    Este endereço ficará visível no seu perfil público. Cadastre somente uma clínica ou consultório onde recebe clientes. Para atendimento domiciliar, não é necessário cadastrar endereço residencial.
+                  </p>
 
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-                      <CustomCheckbox
-                        checked={locationModalData.isDomicilio}
-                        onChange={(checked) => setLocationModalData(prev => ({
-                          ...prev,
-                          isDomicilio: checked,
-                          nomeClinica: checked ? "Domicílio" : ""
-                        }))}
-                        label="É atendimento domiciliar?"
-                      />
-                    </div>
+                  {/* Identificação do local */}
+                  <div className={styles.inputGroup} style={{ marginBottom: 20 }}>
+                    <label className={styles.label} style={{ fontSize: '1.1rem', fontWeight: 600 }}>Nome da clínica ou consultório</label>
+                    <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: 8, marginTop: -4 }}>Como os tutores identificarão este local profissional?</p>
 
                     <input
                       type="text"
-                      value={locationModalData.isDomicilio ? "Domicílio" : locationModalData.nomeClinica}
-                      disabled={locationModalData.isDomicilio}
+                      value={locationModalData.nomeClinica}
                       onChange={(e) => setLocationModalData(prev => ({ ...prev, nomeClinica: e.target.value }))}
                       className={styles.input}
-                      placeholder={locationModalData.isDomicilio ? "Domicílio" : "Ex: Clínica Veterinária Central, Consultório Pet..."}
+                      placeholder="Ex: Clínica Veterinária Central, Consultório Pet..."
                       style={{
-                        backgroundColor: locationModalData.isDomicilio ? '#f3f4f6' : 'white',
+                        backgroundColor: 'white',
                         fontWeight: 500
                       }}
                     />

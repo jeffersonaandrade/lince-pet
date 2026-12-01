@@ -35,6 +35,9 @@ interface Veterinario {
   experiencia: number;
   clinica?: string | null;
   planos?: { id: string; name: string }[];
+  atendePresencial?: boolean;
+  atendeDomicilio?: boolean;
+  locations?: { id: string }[];
   availability: {
     [key: string]: string[];
   };
@@ -505,7 +508,7 @@ function ExplorarContent() {
 
                       <div className={styles.addressSection}>
                         <span className={styles.addressText}>{vet.endereco}</span>
-                        <button
+                        {vet.locations?.length ? <button
                           className={`${styles.mapsButton} min-h-6`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -514,7 +517,7 @@ function ExplorarContent() {
                         >
                           <ExternalLink size={12} />
                           Mapa
-                        </button>
+                        </button> : null}
                       </div>
                     </div>
                   </div>

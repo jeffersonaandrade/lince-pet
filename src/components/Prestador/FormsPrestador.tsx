@@ -33,8 +33,9 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
     rua: e.rua || "",
     numero: e.numero || "",
     bairro: e.bairro || "",
-    cidade: e.cidade || "",
-    estado: e.estado || "",
+    cidade: perfil.area_atendimento.cidade || (!perfil.atende_domicilio || perfil.atende_local_proprio ? e.cidade || "" : ""),
+    estado: perfil.area_atendimento.estado || (!perfil.atende_domicilio || perfil.atende_local_proprio ? e.estado || "" : ""),
+    bairro_base: perfil.area_atendimento.bairro || "",
     raio_km: perfil.raio_km ? String(perfil.raio_km) : "",
     deslocamento_min: String(perfil.deslocamento_min ?? 40),
   });
@@ -69,12 +70,15 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
     setErro(null);
     try {
       await PrestadoresService.salvarEndereco({
-        cep: form.cep,
-        rua: form.rua,
-        numero: form.numero,
-        bairro: form.bairro,
+        ...(localProprio ? {
+          cep: form.cep,
+          rua: form.rua,
+          numero: form.numero,
+          bairro: form.bairro,
+        } : {}),
         cidade: form.cidade,
         estado: form.estado.toUpperCase(),
+        ...(domicilio ? { bairro_atendimento: form.bairro_base } : {}),
         raio_km: domicilio && form.raio_km ? Number(form.raio_km) : null,
         atende_domicilio: domicilio,
         atende_local_proprio: localProprio,
@@ -91,29 +95,6 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
   return (
     <form onSubmit={enviar} className="flex flex-col gap-5">
       {erro ? <Alerta>{erro}</Alerta> : null}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Campo label="CEP">
-          <Entrada name="cep" value={form.cep} onChange={alterar} onBlur={buscarCep} inputMode="numeric" required />
-        </Campo>
-        <div className="sm:col-span-2">
-          <Campo label="Rua">
-            <Entrada name="rua" value={form.rua} onChange={alterar} required />
-          </Campo>
-        </div>
-        <Campo label="Número">
-          <Entrada name="numero" value={form.numero} onChange={alterar} required />
-        </Campo>
-        <Campo label="Bairro">
-          <Entrada name="bairro" value={form.bairro} onChange={alterar} />
-        </Campo>
-        <Campo label="Cidade">
-          <Entrada name="cidade" value={form.cidade} onChange={alterar} required />
-        </Campo>
-        <Campo label="UF">
-          <Entrada name="estado" value={form.estado} onChange={alterar} maxLength={2} required />
-        </Campo>
-      </div>
-
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold text-slate-700">Onde você atende?</legend>
         <label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4">
@@ -127,8 +108,11 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
         </label>
         {domicilio ? (
           <div className="flex flex-col gap-4 pl-7 sm:max-w-sm">
-            <Campo label="Raio de atendimento (km)" dica="Opcional">
-              <Entrada name="raio_km" type="number" min={1} max={200} value={form.raio_km} onChange={alterar} />
+            <Campo label="Raio de atendimento (km)" dica="Área aproximada a partir do bairro-base">
+              <Entrada name="raio_km" type="number" required min={1} max={200} value={form.raio_km} onChange={alterar} />
+            </Campo>
+            <Campo label="Bairro-base" dica="Usado como referência da área atendida">
+              <Entrada name="bairro_base" value={form.bairro_base} onChange={alterar} required maxLength={100} />
             </Campo>
             <Campo
               label="Deslocamento entre atendimentos (min)"
@@ -145,9 +129,48 @@ export function FormEndereco({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
             checked={localProprio}
             onChange={(ev) => setLocalProprio(ev.target.checked)}
           />
-          <span className="text-sm text-slate-700">No meu espaço (endereço acima)</span>
+          <span className="text-sm text-slate-700">Recebo clientes em um espaço próprio</span>
         </label>
       </fieldset>
+
+      {domicilio ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Para atendimento na casa do tutor, não informe seu endereço residencial. O endereço do tutor será solicitado no agendamento. Informe somente a cidade e a UF da sua área de atendimento.
+        </p>
+      ) : null}
+
+      {localProprio ? (
+        <div className="flex flex-col gap-4">
+          <p className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+            Este endereço será divulgado como local de atendimento. Cadastre somente o endereço público do seu espaço profissional, nunca sua residência.
+          </p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Campo label="CEP">
+              <Entrada name="cep" value={form.cep} onChange={alterar} onBlur={buscarCep} inputMode="numeric" required />
+            </Campo>
+            <div className="sm:col-span-2">
+              <Campo label="Rua">
+                <Entrada name="rua" value={form.rua} onChange={alterar} required />
+              </Campo>
+            </div>
+            <Campo label="Número">
+              <Entrada name="numero" value={form.numero} onChange={alterar} required />
+            </Campo>
+            <Campo label="Bairro">
+              <Entrada name="bairro" value={form.bairro} onChange={alterar} />
+            </Campo>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Campo label="Cidade da área de atendimento">
+          <Entrada name="cidade" value={form.cidade} onChange={alterar} required />
+        </Campo>
+        <Campo label="UF da área de atendimento">
+          <Entrada name="estado" value={form.estado} onChange={alterar} maxLength={2} required />
+        </Campo>
+      </div>
 
       <Rodape salvando={salvando} textoBotao={textoBotao} onVoltar={onVoltar} />
     </form>

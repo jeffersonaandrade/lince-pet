@@ -357,10 +357,10 @@ export async function searchVeterinarios(filters: SearchFilters) {
     conds.push(Prisma.sql`(EXISTS (SELECT 1 FROM users u WHERE u.id = v.user_id AND CONCAT(u.nome, ' ', u.sobrenome) ILIKE ${like}) OR v.bio ILIKE ${like})`)
   }
   if (filters.cidade) {
-    conds.push(Prisma.sql`EXISTS (SELECT 1 FROM veterinario_enderecos e WHERE e.veterinario_id = v.id AND e.cidade ILIKE ${`%${filters.cidade}%`})`)
+    conds.push(Prisma.sql`(EXISTS (SELECT 1 FROM veterinario_enderecos e WHERE e.veterinario_id = v.id AND e.cidade ILIKE ${`%${filters.cidade}%`}) OR (v.atende_domicilio = 1 AND v.atendimento_cidade ILIKE ${`%${filters.cidade}%`}))`)
   }
   if (filters.estado) {
-    conds.push(Prisma.sql`EXISTS (SELECT 1 FROM veterinario_enderecos e WHERE e.veterinario_id = v.id AND e.estado = ${filters.estado})`)
+    conds.push(Prisma.sql`(EXISTS (SELECT 1 FROM veterinario_enderecos e WHERE e.veterinario_id = v.id AND e.estado = ${filters.estado}) OR (v.atende_domicilio = 1 AND v.atendimento_estado = ${filters.estado}))`)
   }
   if (filters.especialidade) {
     conds.push(Prisma.sql`EXISTS (SELECT 1 FROM especialidades es INNER JOIN especialidade_relacionamentos er ON er.especialidade_id = es.id WHERE er.entidade_id = v.id AND er.entidade_tipo = 'veterinario' AND es.nome ILIKE ${`%${filters.especialidade}%`})`)
@@ -422,6 +422,23 @@ function parseJsonSafe(value: unknown) {
 function formatVeterinarioData(vet: VeterinarioLoaded) {
   const preferido = vet.enderecos?.find((end) => end.isPrimary)
   const enderecoPrincipal = preferido || vet.enderecos?.[0]
+  const normalizarEndereco = (parte: string | null | undefined) =>
+    parte?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() || ''
+  const enderecoEhDomicilio = (end: VeterinarioEndereco) => {
+    const nomeEhDomicilio = normalizarEndereco(end.nomeClinica) === 'domicilio'
+    const user = vet.user
+    const correspondeAoEnderecoResidencial = !!vet.atendeDomicilio && !!user?.rua && !!user.numero &&
+      normalizarEndereco(end.rua) === normalizarEndereco(user.rua) &&
+      normalizarEndereco(end.numero) === normalizarEndereco(user.numero) &&
+      normalizarEndereco(end.cidade) === normalizarEndereco(user.cidade) &&
+      normalizarEndereco(end.estado) === normalizarEndereco(user.estado)
+    return nomeEhDomicilio || correspondeAoEnderecoResidencial
+  }
+  // Domicílio usa o endereço do tutor. Nunca publique registros antigos dessa modalidade.
+  const enderecosPublicos = vet.atendePresencial
+    ? (vet.enderecos || []).filter((end) => !enderecoEhDomicilio(end))
+    : []
+  const localPrincipalPublico = enderecosPublicos.find((end) => end.isPrimary) || enderecosPublicos[0]
 
   const totalReviews = vet.avaliacoes?.length || 0
   let rating = 0
@@ -431,15 +448,16 @@ function formatVeterinarioData(vet: VeterinarioLoaded) {
   }
 
   let preco = 0
-  const hasAddresses = vet.enderecos && vet.enderecos.length > 0
-  if (vet.atendeOnline && !hasAddresses) {
+  if (!enderecosPublicos.length && vet.atendeDomicilio) {
+    preco = Number(vet.precoConsultaDomicilio || 0)
+  } else if (vet.atendeOnline && !enderecosPublicos.length) {
     preco = Number(vet.precoConsultaOnline || 0)
   } else {
-    preco = Number(enderecoPrincipal?.precoConsulta || vet.enderecos?.[0]?.precoConsulta || 0)
+    preco = Number(localPrincipalPublico?.precoConsulta || 0)
   }
 
   const locations =
-    vet.enderecos?.map((end) => ({
+    enderecosPublicos.map((end) => ({
       id: end.id,
       cidade: end.cidade,
       estado: end.estado,
@@ -451,17 +469,23 @@ function formatVeterinarioData(vet: VeterinarioLoaded) {
       nomeClinica: end.nomeClinica,
       clinicaId: end.clinicaId,
       fotoUrl: end.fotoUrl,
-    })) || []
+    }))
 
   return {
     id: vet.id,
     nome: `${vet.user?.nome || 'Nome'} ${vet.user?.sobrenome || 'Sobrenome'}`,
     fotoUrl: vet.fotoUrl || null,
-    cidade: enderecoPrincipal?.cidade || 'Cidade não informada',
-    estado: enderecoPrincipal?.estado || 'UF',
-    endereco: enderecoPrincipal
-      ? `${enderecoPrincipal.rua}, ${enderecoPrincipal.numero}, ${enderecoPrincipal.cidade}`
-      : 'Endereço não informado',
+    cidade: localPrincipalPublico?.cidade || (vet.atendeDomicilio ? vet.atendimentoCidade : enderecoPrincipal?.cidade) || 'Cidade não informada',
+    estado: localPrincipalPublico?.estado || (vet.atendeDomicilio ? vet.atendimentoEstado : enderecoPrincipal?.estado) || 'UF',
+    endereco: localPrincipalPublico
+      ? `${localPrincipalPublico.rua}, ${localPrincipalPublico.numero}, ${localPrincipalPublico.cidade}`
+      : vet.atendeDomicilio
+        ? ([vet.atendimentoBairro, vet.atendimentoCidade, vet.atendimentoEstado].some(Boolean)
+          ? `Atendimento a domicílio em ${[vet.atendimentoBairro, vet.atendimentoCidade, vet.atendimentoEstado].filter(Boolean).join(' - ')}${vet.raioKm ? ` (raio de ${vet.raioKm} km)` : ''}`
+          : 'Atendimento a domicílio')
+        : vet.atendeOnline
+          ? 'Atendimento online'
+          : 'Local não divulgado',
     especialidades: vet.especialidades?.map((esp) => esp.nome) || ['Clínica Geral'],
     crmv: vet.crmv || 'CRMV não informado',
     bio: vet.bio || 'Veterinário especializado no cuidado de animais de estimação.',
@@ -476,12 +500,15 @@ function formatVeterinarioData(vet: VeterinarioLoaded) {
       })) || [],
     rating: rating,
     totalReviews: totalReviews,
-    availability: parseJsonSafe(enderecoPrincipal?.horariosDisponibilidade),
-    clinica: preferido?.nomeClinica || null,
+    availability: parseJsonSafe(localPrincipalPublico?.horariosDisponibilidade),
+    clinica: localPrincipalPublico?.nomeClinica || null,
     creditos: vet.creditos || 0,
     locations: locations,
     atendeOnline: !!vet.atendeOnline,
+    atendePresencial: !!vet.atendePresencial,
     atendeDomicilio: !!vet.atendeDomicilio,
+    atendimentoBairro: vet.atendimentoBairro || null,
+    raioKm: vet.raioKm ?? null,
     precoConsultaDomicilio: Number(vet.precoConsultaDomicilio || 0),
     horariosDomicilio: parseJsonSafe(vet.horariosDomicilio),
     duracaoPresencialMin: vet.duracaoPresencialMin ?? 30,

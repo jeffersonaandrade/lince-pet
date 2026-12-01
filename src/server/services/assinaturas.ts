@@ -16,7 +16,7 @@ import {
   bloquearAssinante,
 } from './assinante'
 import { DateTime } from 'luxon'
-import { contaCriadaDurantePromocao, dataLocal, diasDeTesteNaContratacao, fimDoTrial, planoServePara, PROMO_INAUGURACAO_FIM, PROMO_INAUGURACAO_INICIO, PROMO_INAUGURACAO_TRIAL_DIAS, somarDias } from './assinatura-regras'
+import { dataLocal, diasDeTesteNaContratacao, fimDoTrial, planoServePara, PROMO_INAUGURACAO_TRIAL_DIAS, somarDias } from './assinatura-regras'
 import { conciliarCancelamentos, solicitarCancelamento } from './asaas-cancelamentos'
 
 /** Fábrica do cliente Asaas (as rotas passam `() => new AsaasService()`; os testes, um fake). */
@@ -46,26 +46,17 @@ function conferirConfirmacao(plan: Plano, confirmacao?: ConfirmacaoContratacao) 
   if (confirmacao.valorConfirmadoCentavos !== plan.priceCents) throw erro(409, 'O preço deste plano mudou. Atualize a página e confirme o novo valor antes de contratar.')
 }
 
-/** Trial já usado e conversão Free selecionada durante a campanha são conferidos no banco. */
+/** Trial já usado e assinatura paga anterior são conferidos no banco. */
 export async function diasTesteDisponiveis(a: Assinante, trialDaysDoCatalogo: number | null | undefined) {
-  const [pagasAntes, trialsAnteriores, freeDaCampanha] = await Promise.all([
+  const [pagasAntes, trialsAnteriores] = await Promise.all([
     prisma.subscription.count({ where: { ...assinaturasDo(a), asaasSubscriptionId: { not: null } } }),
     prisma.subscription.count({ where: { ...assinaturasDo(a), trialEnd: { not: null } } }),
-    a.tipo === 'clinica' ? Promise.resolve(null) : prisma.subscription.findFirst({
-      where: {
-        ...assinaturasDo(a),
-        createdAt: { gte: PROMO_INAUGURACAO_INICIO.toJSDate(), lte: PROMO_INAUGURACAO_FIM.toJSDate() },
-        plan: { is: { code: 'free' } },
-      },
-      select: { createdAt: true },
-    }),
   ])
   return diasDeTesteNaContratacao(
     a.tipo,
     trialDaysDoCatalogo,
     pagasAntes > 0,
     undefined,
-    contaCriadaDurantePromocao(freeDaCampanha?.createdAt),
     trialsAnteriores > 0,
   )
 }

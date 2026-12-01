@@ -251,7 +251,10 @@ export interface VeterinarioPublicoApi {
     fotoUrl?: string | null;
   }[];
   atendeOnline: boolean;
+  atendePresencial?: boolean;
   atendeDomicilio?: boolean;
+  atendimentoBairro?: string | null;
+  raioKm?: number | null;
   precoConsultaDomicilio?: number;
   horariosDomicilio?: unknown;
   precoConsultaOnline: number;

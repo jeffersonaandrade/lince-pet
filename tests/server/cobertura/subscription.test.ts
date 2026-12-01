@@ -65,6 +65,12 @@ describe('listarPlanosAtivos', () => {
       orderBy: ordem,
     })
   })
+
+  it('mantém 90 dias promocionais depois da data de encerramento anterior', async () => {
+    vi.setSystemTime(new Date('2026-12-01T12:00:00-03:00'))
+    prismaMock.subscriptionPlan.findMany.mockResolvedValue([{ code: 'vet_pro', priceCents: 5990, trialDays: 0 }])
+    await expect(listarPlanosAtivos('veterinario')).resolves.toMatchObject([{ code: 'vet_pro', trialDays: 90 }])
+  })
 })
 
 describe('resetMonthlyCounterIfNeeded', () => {

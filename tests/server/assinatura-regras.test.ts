@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { DateTime } from 'luxon'
 import {
   dataLocal,
-  contaCriadaDurantePromocao,
   diasDeTesteNaContratacao,
   fimDoTrial,
   fimDoPeriodo,
@@ -32,7 +31,7 @@ describe('regras de assinatura', () => {
     expect(temDireitoAoTeste(0, false)).toBe(false)
   })
 
-  it('promoção de inauguração: 90 dias até domingo 23:59 BRT; depois volta ao padrão', () => {
+  it('promoção de 90 dias permanece disponível sem prazo final para quem ainda não usou trial', () => {
     const durante = DateTime.fromObject({ year: 2026, month: 11, day: 28, hour: 12 }, { zone: 'America/Sao_Paulo' })
     const noLimite = DateTime.fromObject({ year: 2026, month: 11, day: 29, hour: 23, minute: 59, second: 59, millisecond: 999 }, { zone: 'America/Sao_Paulo' })
     const depoisDoLimite = noLimite.plus({ milliseconds: 1 })
@@ -40,19 +39,17 @@ describe('regras de assinatura', () => {
     const antes = DateTime.fromObject({ year: 2026, month: 11, day: 26, hour: 23, minute: 59 }, { zone: 'America/Sao_Paulo' })
     expect(promocaoInauguracaoAtiva(durante)).toBe(true)
     expect(promocaoInauguracaoAtiva(noLimite)).toBe(true)
-    expect(promocaoInauguracaoAtiva(depoisDoLimite)).toBe(false)
-    expect(promocaoInauguracaoAtiva(depois)).toBe(false)
+    expect(promocaoInauguracaoAtiva(depoisDoLimite)).toBe(true)
+    expect(promocaoInauguracaoAtiva(depois)).toBe(true)
     expect(promocaoInauguracaoAtiva(antes)).toBe(false)
     expect(diasDeTesteNaContratacao('veterinario', 0, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
     expect(diasDeTesteNaContratacao('prestador', 0, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
     expect(diasDeTesteNaContratacao('clinica', 14, false, durante)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
     expect(diasDeTesteNaContratacao('veterinario', 14, true, durante)).toBe(0)
-    expect(diasDeTesteNaContratacao('veterinario', 14, false, depois)).toBe(0)
-    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois, true)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
-    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois, true, true)).toBe(0)
-    expect(diasDeTesteNaContratacao('clinica', 14, false, depois)).toBe(14)
-    expect(contaCriadaDurantePromocao(noLimite.toJSDate())).toBe(true)
-    expect(contaCriadaDurantePromocao(depoisDoLimite.toJSDate())).toBe(false)
+    expect(diasDeTesteNaContratacao('veterinario', 14, false, depois)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
+    expect(diasDeTesteNaContratacao('veterinario', 0, false, depois, true)).toBe(0)
+    expect(diasDeTesteNaContratacao('clinica', 14, false, depois)).toBe(PROMO_INAUGURACAO_TRIAL_DIAS)
   })
 
   it('trial de 90 dias permanece válido até 23:59:59.999 de Brasília no último dia', () => {

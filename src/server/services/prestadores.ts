@@ -102,12 +102,13 @@ const horaRegex = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export const passo1Validator = vine.compile(
   vine.object({
-    cep: vine.string().trim().regex(/^\d{5}-?\d{3}$/),
-    rua: vine.string().trim().minLength(2).maxLength(255),
-    numero: vine.string().trim().maxLength(10),
+    cep: vine.string().trim().regex(/^\d{5}-?\d{3}$/).optional(),
+    rua: vine.string().trim().minLength(2).maxLength(255).optional(),
+    numero: vine.string().trim().maxLength(10).optional(),
     bairro: vine.string().trim().maxLength(100).optional(),
     cidade: vine.string().trim().minLength(2).maxLength(100),
     estado: vine.string().trim().fixedLength(2),
+    bairro_atendimento: vine.string().trim().minLength(2).maxLength(100).optional(),
     atende_domicilio: vine.boolean(),
     atende_local_proprio: vine.boolean(),
     raio_km: vine.number().withoutDecimals().min(1).max(200).optional().nullable(),
@@ -166,16 +167,22 @@ export async function salvarPasso1(p: PrestadorComTipo, body: unknown) {
   if (!d.atende_domicilio && !d.atende_local_proprio) {
     throw invalid('Escolha atender em domicílio, em local próprio ou os dois')
   }
+  if (d.atende_local_proprio && (!d.cep || !d.rua || !d.numero)) {
+    throw invalid('Para atender em local próprio, informe o endereço público do espaço')
+  }
+  if (d.atende_domicilio && !d.bairro_atendimento) {
+    throw invalid('Informe o bairro-base da área de atendimento domiciliar')
+  }
   await prisma.$transaction([
     prisma.user.update({
       where: { id: p.userId },
       data: updating({
-        cep: d.cep.replace(/\D/g, ''),
-        rua: d.rua,
-        numero: d.numero,
-        bairro: d.bairro || null,
-        cidade: d.cidade,
-        estado: d.estado.toUpperCase(),
+        cep: d.atende_local_proprio ? d.cep!.replace(/\D/g, '') : null,
+        rua: d.atende_local_proprio ? d.rua! : null,
+        numero: d.atende_local_proprio ? d.numero! : null,
+        bairro: d.atende_local_proprio ? d.bairro || null : null,
+        cidade: d.atende_local_proprio ? d.cidade : null,
+        estado: d.atende_local_proprio ? d.estado.toUpperCase() : null,
       }),
     }),
     prisma.prestador.update({
@@ -184,6 +191,9 @@ export async function salvarPasso1(p: PrestadorComTipo, body: unknown) {
         atendeDomicilio: d.atende_domicilio ? 1 : 0,
         atendeLocalProprio: d.atende_local_proprio ? 1 : 0,
         raioKm: d.raio_km ?? null,
+        atendimentoCidade: d.cidade,
+        atendimentoEstado: d.estado.toUpperCase(),
+        atendimentoBairro: d.atende_domicilio ? d.bairro_atendimento : null,
         ...(d.atende_domicilio
           ? { deslocamentoMin: d.deslocamento_min ?? p.deslocamentoMin ?? 40 }
           : {}),
@@ -220,8 +230,10 @@ export async function salvarPasso3(p: PrestadorComTipo, body: unknown, fotoUrl?:
   const horarios = normalizarHorarios(d.horarios)
   const servicos = await prisma.servicoOferecido.count({ where: { prestadorId: p.id, ativo: 1 } })
   if (!servicos) throw invalid('Cadastre ao menos um serviço antes de concluir')
-  const user = await prisma.user.findUnique({ where: { id: p.userId }, select: { cidade: true } })
-  if (!user?.cidade) throw invalid('Preencha o endereço de atendimento antes de concluir')
+  if (!p.atendimentoCidade) {
+    const user = await prisma.user.findUnique({ where: { id: p.userId }, select: { cidade: true } })
+    if (!user?.cidade) throw invalid('Informe a cidade da área de atendimento antes de concluir')
+  }
 
   await prisma.prestador.update({
     where: { id: p.id },
@@ -269,12 +281,17 @@ export function serializePrestadorPublico(p: PrestadorPublico) {
     foto_url: p.fotoUrl || user.profilePic || null,
     bio: p.bio,
     tipo_servico: serializeTipoServico(p.tipoServico),
-    cidade: user.cidade,
-    estado: user.estado,
-    bairro: user.bairro,
+    cidade: p.atendimentoCidade || (!p.atendeDomicilio || p.atendeLocalProprio ? user.cidade : null),
+    estado: p.atendimentoEstado || (!p.atendeDomicilio || p.atendeLocalProprio ? user.estado : null),
+    bairro: p.atendeDomicilio ? p.atendimentoBairro : user.bairro,
     atende_domicilio: Boolean(p.atendeDomicilio),
     atende_local_proprio: Boolean(p.atendeLocalProprio),
     raio_km: p.raioKm,
+    area_atendimento: {
+      cidade: p.atendimentoCidade,
+      estado: p.atendimentoEstado,
+      bairro: p.atendimentoBairro,
+    },
     deslocamento_min: p.deslocamentoMin,
     horarios: (p.horarios as Record<string, [string, string]> | null) || {},
     servicos: p.servicos.map(serializeServico),
@@ -288,14 +305,19 @@ export type FiltrosBusca = { tipo?: string; cidade?: string; estado?: string; se
 
 /** Só aparece na busca quem concluiu o onboarding e tem conta ativa. */
 export async function buscarPrestadores(filtros: FiltrosBusca) {
+  const filtrosCombinados: Prisma.PrestadorWhereInput[] = [
+    { onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } },
+  ]
+  if (filtros.cidade) filtrosCombinados.push({ OR: [
+    { atendimentoCidade: { contains: filtros.cidade, mode: 'insensitive' } },
+    { atendeLocalProprio: 1, user: { cidade: { contains: filtros.cidade, mode: 'insensitive' } } },
+  ] })
+  if (filtros.estado) filtrosCombinados.push({ OR: [
+    { atendimentoEstado: filtros.estado.toUpperCase() },
+    { atendeLocalProprio: 1, user: { estado: filtros.estado.toUpperCase() } },
+  ] })
   const where: Prisma.PrestadorWhereInput = {
-    onboardingComplete: 1,
-    user: {
-      ativo: 1,
-      isTestAccount: false,
-      ...(filtros.cidade ? { cidade: { contains: filtros.cidade, mode: 'insensitive' } } : {}),
-      ...(filtros.estado ? { estado: filtros.estado.toUpperCase() } : {}),
-    },
+    AND: filtrosCombinados,
     ...(filtros.tipo ? { tipoServico: { slug: filtros.tipo } } : {}),
     ...(filtros.search
       ? {
@@ -343,7 +365,14 @@ export async function perfilDoPrestador(p: PrestadorComTipo) {
     deslocamento_min: p.deslocamentoMin,
     horarios: (p.horarios as Record<string, [string, string]> | null) || {},
     subscription_plan_code: p.subscriptionPlanCode,
-    endereco: {
+    area_atendimento: {
+      cidade: p.atendimentoCidade ?? null,
+      estado: p.atendimentoEstado ?? null,
+      bairro: p.atendimentoBairro ?? null,
+    },
+    endereco: p.atendeDomicilio && !p.atendeLocalProprio ? {
+      cep: null, rua: null, numero: null, bairro: null, cidade: null, estado: null,
+    } : {
       cep: user?.cep ?? null,
       rua: user?.rua ?? null,
       numero: user?.numero ?? null,

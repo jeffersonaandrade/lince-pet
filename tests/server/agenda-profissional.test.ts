@@ -56,13 +56,16 @@ describe('duração e grade', () => {
     expect(p.fim - p.inicio).toBe(60 * 60_000)
   })
 })
-const valido = { duracaoPresencialMin: 30, duracaoOnlineMin: 45, duracaoDomicilioMin: 60, deslocamentoMin: 40, atendeDomicilio: true, precoConsultaDomicilio: 150, horariosDomicilio: { segunda: ['15:00', '15:30'] } }
+const valido = { duracaoPresencialMin: 30, duracaoOnlineMin: 45, duracaoDomicilioMin: 60, deslocamentoMin: 40, atendeDomicilio: true, precoConsultaDomicilio: 150, horariosDomicilio: { segunda: ['15:00', '15:30'] }, atendimentoCidade: 'Recife', atendimentoEstado: 'PE', atendimentoBairro: 'Centro', raioKm: 10 }
 describe('configuração validada', () => {
   it('aceita configuração por modalidade', () => expect(validarAgendaConfig(valido)).toMatchObject({ duracaoOnlineMin: 45, deslocamentoMin: 40 }))
   it.each([0, 25, 30, 240])('aceita deslocamento de %i minutos sem mínimo fixo de 40', deslocamentoMin => {
     expect(validarAgendaConfig({ ...valido, deslocamentoMin }).deslocamentoMin).toBe(deslocamentoMin)
   })
   it.each([{ deslocamentoMin: -1 }, { duracaoDomicilioMin: 0 }, { duracaoOnlineMin: 1000 }, { precoConsultaDomicilio: 0 }, { horariosDomicilio: {} }, { horariosDomicilio: { segunda: ['15:10'] } }])('recusa configuração inválida %#', alteracao => {
+    expect(() => validarAgendaConfig({ ...valido, ...alteracao })).toThrow()
+  })
+  it.each([{ atendimentoCidade: '' }, { atendimentoEstado: 'P' }, { atendimentoBairro: '' }, { raioKm: 0 }, { raioKm: 201 }])('exige área domiciliar válida %#', alteracao => {
     expect(() => validarAgendaConfig({ ...valido, ...alteracao })).toThrow()
   })
 })

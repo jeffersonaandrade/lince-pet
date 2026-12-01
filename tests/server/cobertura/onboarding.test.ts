@@ -200,6 +200,16 @@ describe('processStep4 (tipos de visita e locais)', () => {
     expect(vazio.errors).toEqual(['Para atendimento presencial, é necessário cadastrar pelo menos um endereço'])
   })
 
+  it('permite atendimento somente domiciliar sem endereço profissional', async () => {
+    const vet = vetCompleto({ atendePresencial: 0, atendeOnline: 0, atendeDomicilio: 1 })
+    const res = await processStep4(userCom(vet), {
+      visitTypes: { presencial: false, online: false },
+    } as never)
+    expect(res).toEqual({ success: true, currentStep: 5 })
+    expect(prisma.veterinarioEndereco.deleteMany).toHaveBeenCalledWith({ where: { veterinarioId: 'vet-1' } })
+    expect(prisma.veterinarioEndereco.create).not.toHaveBeenCalled()
+  })
+
   it('valida preço e horários de cada local', async () => {
     const res = await processStep4(userCom(vetCompleto()), {
       visitTypes: { presencial: true, online: false },

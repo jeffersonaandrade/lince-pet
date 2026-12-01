@@ -13,6 +13,16 @@ export function validarAgendaConfig(body: Record<string, unknown>) {
     return n
   }
   if (typeof body.atendeDomicilio !== 'boolean') throw erro('Informe se atende a domicílio.')
+  const cidadeAtendimento = typeof body.atendimentoCidade === 'string' ? body.atendimentoCidade.trim() : ''
+  const estadoAtendimento = typeof body.atendimentoEstado === 'string' ? body.atendimentoEstado.trim().toUpperCase() : ''
+  const bairroAtendimento = typeof body.atendimentoBairro === 'string' ? body.atendimentoBairro.trim() : ''
+  const raioKm = body.raioKm
+  if (body.atendeDomicilio && (cidadeAtendimento.length < 2 || cidadeAtendimento.length > 100 || !/^[A-Z]{2}$/.test(estadoAtendimento) || bairroAtendimento.length < 2 || bairroAtendimento.length > 100)) {
+    throw erro('Informe cidade, UF e bairro-base da área de atendimento domiciliar.')
+  }
+  if (body.atendeDomicilio && (typeof raioKm !== 'number' || !Number.isInteger(raioKm) || raioKm < 1 || raioKm > 200)) {
+    throw erro('Informe um raio de atendimento entre 1 e 200 km.')
+  }
   const preco = body.precoConsultaDomicilio
   if (typeof preco !== 'number' || !Number.isFinite(preco) || preco < 0 || preco > 999999 || (body.atendeDomicilio && preco <= 0)) throw erro('Informe um preço domiciliar válido.')
   if (!body.horariosDomicilio || typeof body.horariosDomicilio !== 'object' || Array.isArray(body.horariosDomicilio)) throw erro('Grade domiciliar inválida.')
@@ -27,6 +37,10 @@ export function validarAgendaConfig(body: Record<string, unknown>) {
     duracaoPresencialMin: inteiro('duracaoPresencialMin', 15, 240), duracaoOnlineMin: inteiro('duracaoOnlineMin', 15, 240),
     duracaoDomicilioMin: inteiro('duracaoDomicilioMin', 15, 240), deslocamentoMin: inteiro('deslocamentoMin', 0, 240),
     atendeDomicilio: body.atendeDomicilio ? 1 : 0, precoConsultaDomicilio: preco, horariosDomicilio: grade,
+    atendimentoCidade: body.atendeDomicilio ? cidadeAtendimento : null,
+    atendimentoEstado: body.atendeDomicilio ? estadoAtendimento : null,
+    atendimentoBairro: body.atendeDomicilio ? bairroAtendimento : null,
+    raioKm: body.atendeDomicilio ? raioKm as number : null,
   }
 }
 
@@ -36,6 +50,8 @@ export async function obterAgendaConfig(veterinarioId: string) {
     duracaoPresencialMin: vet.duracaoPresencialMin, duracaoOnlineMin: vet.duracaoOnlineMin,
     duracaoDomicilioMin: vet.duracaoDomicilioMin, deslocamentoMin: vet.deslocamentoMin,
     atendeDomicilio: !!vet.atendeDomicilio, precoConsultaDomicilio: Number(vet.precoConsultaDomicilio ?? 0),
+    atendimentoCidade: vet.atendimentoCidade ?? '', atendimentoEstado: vet.atendimentoEstado ?? '',
+    atendimentoBairro: vet.atendimentoBairro ?? '', raioKm: vet.raioKm ?? null,
     horariosDomicilio: normalizarGrade(vet.horariosDomicilio),
   }
 }
