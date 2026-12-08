@@ -315,7 +315,7 @@ function Editor({ item, mes, clinica, ocupado, salvar }: EditorProps) {
 export default function Financeiro({
   perfil,
 }: {
-  perfil: "veterinario" | "clinica";
+  perfil: "veterinario" | "clinica" | "prestador";
 }) {
   const { user, loading } = useAuth(),
     router = useRouter();
@@ -406,7 +406,7 @@ export default function Financeiro({
         <h1>Acesso restrito</h1>
         <p>
           Este financeiro pertence ao perfil de{" "}
-          {perfil === "clinica" ? "clínica" : "veterinário"}.
+          {perfil === "clinica" ? "clínica" : perfil === "prestador" ? "profissional" : "veterinário"}.
         </p>
         <Link href={`/dashboard/${user.userType}`}>Voltar ao meu painel</Link>
       </main>
@@ -482,10 +482,10 @@ export default function Financeiro({
           <strong>Histórico em modo de consulta</strong>
           <p>
             Novos lançamentos e alterações estão disponíveis no{" "}
-            {perfil === "clinica" ? "plano Grande" : "Vet Pro"}. Você pode
+            {perfil === "clinica" ? "plano Grande" : perfil === "prestador" ? "plano Pro" : "Vet Pro"}. Você pode
             consultar e exportar seus registros existentes.
           </p>
-          <Link href={`/dashboard/${perfil}/alterar-plano`}>
+          <Link href={perfil === "prestador" ? "/precos" : `/dashboard/${perfil}/alterar-plano`}>
             Conhecer os planos
           </Link>
         </aside>

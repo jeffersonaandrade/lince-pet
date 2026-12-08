@@ -28,6 +28,7 @@ describe("controle financeiro", () => {
   it("permite escrita somente nos planos e perfis combinados", () => {
     expect(podeEscreverFinanceiro("veterinario", "vet_pro")).toBe(true);
     expect(podeEscreverFinanceiro("clinica", "clinic_pro")).toBe(true);
+    expect(podeEscreverFinanceiro("prestador", "pro")).toBe(true);
     for (const perfil of ["veterinario", "clinica", "tutor", "prestador"])
       for (const plano of [
         "free",
@@ -37,7 +38,7 @@ describe("controle financeiro", () => {
         "pro",
         undefined,
       ])
-        expect(podeEscreverFinanceiro(perfil, plano)).toBe(false);
+        expect(podeEscreverFinanceiro(perfil, plano)).toBe(perfil === "prestador" && plano === "pro");
     expect(podeEscreverFinanceiro("veterinario", "clinic_pro")).toBe(false);
     expect(podeEscreverFinanceiro("clinica", "vet_pro")).toBe(false);
   });

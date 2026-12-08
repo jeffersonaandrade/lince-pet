@@ -21,19 +21,21 @@ function acesso(
   user: CurrentUser,
   escrita = false,
 ): Dono & { podeEditar: boolean } {
-  if (!["veterinario", "clinica"].includes(user.userType))
+  if (!["veterinario", "clinica", "prestador"].includes(user.userType))
     throw new ErroFinanceiro(
-      "Financeiro disponível somente para veterinários e contas de clínicas.",
+      "Financeiro disponível para profissionais, veterinários e clínicas.",
       403,
     );
   const plano =
     user.userType === "clinica"
       ? user.clinica?.subscriptionPlanCode
-      : user.veterinario?.subscriptionPlanCode;
+      : user.userType === "prestador"
+        ? user.prestador?.subscriptionPlanCode
+        : user.veterinario?.subscriptionPlanCode;
   const podeEditar = podeEscreverFinanceiro(user.userType, plano);
   if (escrita && !podeEditar)
     throw new ErroFinanceiro(
-      "Novos lançamentos e alterações exigem Vet Pro ou Clínica Grande. Seu histórico continua disponível para consulta e exportação.",
+      "Novos lançamentos e alterações exigem o plano Pro do profissional, Vet Pro ou Clínica Grande. Seu histórico continua disponível para consulta e exportação.",
       403,
     );
   return { userId: user.id, perfil: user.userType, podeEditar };
@@ -175,7 +177,9 @@ async function atendimentoDoDono(dono: Dono, id: string) {
   const filtroDono =
     dono.perfil === "clinica"
       ? { clinica: { userId: dono.userId } }
-      : { veterinario: { userId: dono.userId } };
+      : dono.perfil === "prestador"
+        ? { prestador: { userId: dono.userId } }
+        : { veterinario: { userId: dono.userId } };
   const a = await prisma.agendamento.findFirst({
     where: { id, ...filtroDono },
   });
@@ -201,7 +205,9 @@ export async function atendimentosFinanceiro(
     where: {
       ...(perfil === "clinica"
         ? { clinica: { userId } }
-        : { veterinario: { userId } }),
+        : perfil === "prestador"
+          ? { prestador: { userId } }
+          : { veterinario: { userId } }),
       dataConsulta: f.periodo,
     },
     select: {

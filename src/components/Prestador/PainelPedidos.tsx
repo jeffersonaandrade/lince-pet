@@ -204,6 +204,8 @@ function ItemPedido({ pedido, onAtualizado }: { pedido: Pedido; onAtualizado: (p
         <p className="mt-3 text-sm text-red-700">Motivo: {pedido.motivo_cancelamento}</p>
       ) : null}
 
+      {['em andamento', 'realizado'].includes(pedido.status) ? <AnotacaoPedido id={pedido.id} /> : null}
+
       <AcoesPedido
         pedido={pedido}
         ocupado={ocupado}
@@ -221,6 +223,37 @@ function ItemPedido({ pedido, onAtualizado }: { pedido: Pedido; onAtualizado: (p
       ) : null}
     </li>
   );
+}
+
+function AnotacaoPedido({ id }: { id: string }) {
+  const [texto, setTexto] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  async function abrir() {
+    setAberto(true);
+    try { setTexto(await PrestadoresService.obterAnotacao(id)); }
+    catch (e) { setAviso(handleApiError(e).message); }
+  }
+
+  return <div className="mt-4 rounded-xl border border-slate-200 p-3">
+    <button type="button" className={botaoSecundario} onClick={() => aberto ? setAberto(false) : void abrir()}>
+      Anotação do atendimento
+    </button>
+    {aberto ? <div className="mt-3 flex flex-col gap-2">
+      <label htmlFor={`anotacao-${id}`} className="text-sm font-medium">Registro sobre o atendimento do pet</label>
+      <textarea id={`anotacao-${id}`} value={texto} maxLength={5000} rows={4}
+        onChange={e => setTexto(e.target.value)} className={inputClass} />
+      <button type="button" className={botaoPrimario} disabled={salvando || !texto.trim()} onClick={async () => {
+        setSalvando(true); setAviso('');
+        try { await PrestadoresService.salvarAnotacao(id, texto); setAviso('Anotação salva.'); }
+        catch (e) { setAviso(handleApiError(e).message); }
+        finally { setSalvando(false); }
+      }}>Salvar anotação</button>
+      {aviso ? <p role="status" className="text-sm">{aviso}</p> : null}
+    </div> : null}
+  </div>;
 }
 
 function AcoesPedido({

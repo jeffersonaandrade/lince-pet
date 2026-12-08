@@ -27,7 +27,8 @@ export type DadosLancamento = {
 export function podeEscreverFinanceiro(perfil: string, plano?: string | null) {
   return (
     (perfil === "veterinario" && plano === "vet_pro") ||
-    (perfil === "clinica" && plano === "clinic_pro")
+    (perfil === "clinica" && plano === "clinic_pro") ||
+    (perfil === "prestador" && plano === "pro")
   );
 }
 export const hojeFinanceiro = () =>

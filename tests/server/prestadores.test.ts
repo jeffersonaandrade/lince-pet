@@ -171,7 +171,12 @@ describe('cadastro e busca', () => {
     prismaMock.prestador.findMany.mockResolvedValue([])
     await buscarPrestadores({ tipo: 'adestrador' })
     const where = prismaMock.prestador.findMany.mock.calls[0][0].where
-    expect(where).toMatchObject({ onboardingComplete: 1, user: { ativo: 1 }, tipoServico: { slug: 'adestrador' } })
+    expect(where).toEqual({
+      AND: [
+        { onboardingComplete: 1, user: { ativo: 1, isTestAccount: false } },
+      ],
+      tipoServico: { slug: 'adestrador' },
+    })
   })
 })
 
