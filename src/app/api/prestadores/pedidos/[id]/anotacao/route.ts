@@ -1,8 +1,9 @@
 import { ApiRequest, HttpError, ok, route } from '@/server/http'
 import { requireUser } from '@/server/auth/session'
 import { prisma } from '@/server/db'
+import type { NextRequest } from 'next/server'
 
-async function pedidoDoProfissional(req: Request, id: string) {
+async function pedidoDoProfissional(req: NextRequest, id: string) {
   const request = await ApiRequest.from(req)
   const user = await requireUser(request, ['prestador'])
   const pedido = await prisma.agendamento.findFirst({
