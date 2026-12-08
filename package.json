@@ -7,8 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "eslint && next build --webpack && node scripts/prepare-standalone.mjs",
-    "start": "node scripts/migrate-production.mjs && node .next/standalone/server.js",
+    "build": "eslint && next build --webpack",
+    "start": "node scripts/migrate-production.mjs && next start",
     "db:up": "docker compose up -d --build",
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate deploy",
