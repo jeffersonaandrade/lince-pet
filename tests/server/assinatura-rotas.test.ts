@@ -84,11 +84,11 @@ describe('GET /api/assinaturas/status', () => {
     expect(await status()).toMatchObject({ cancelamentoPendente: true, cancelamentoSolicitado: true, checkoutUrl: null })
     expect(asaasFake.getSubscriptionPayments).not.toHaveBeenCalled()
   })
-  it('conta nova: gratuito sem teste de 14 dias e sem chamar o Asaas', async () => {
+  it('conta nova: gratuito com campanha de 3 meses disponível e sem chamar o Asaas', async () => {
     prismaMock.subscriptionPlan.findUnique.mockResolvedValue(null)
     sessao.user = { id: 'u-1', userType: 'veterinario', veterinario: { id: 'vet-1', subscriptionPlanCode: 'none' } }
     const body = await status()
-    expect(body).toMatchObject({ subscription: null, statusLabel: null, testeDisponivel: false, emTeste: false, checkoutUrl: null })
+    expect(body).toMatchObject({ subscription: null, statusLabel: null, testeDisponivel: true, emTeste: false, checkoutUrl: null })
     expect(asaasFake.getSubscriptionPayments).not.toHaveBeenCalled()
   })
 
