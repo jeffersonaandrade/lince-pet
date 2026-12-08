@@ -192,6 +192,14 @@ export const PrestadoresService = {
     return (await api.patch(`/prestadores/pedidos/${id}/concluir`)).data.data;
   },
 
+  async obterAnotacao(id: string): Promise<string> {
+    return (await api.get(`/prestadores/pedidos/${id}/anotacao`)).data.texto;
+  },
+
+  async salvarAnotacao(id: string, texto: string): Promise<void> {
+    await api.put(`/prestadores/pedidos/${id}/anotacao`, { texto });
+  },
+
   async bloqueios(): Promise<Bloqueio[]> {
     return (await api.get("/prestadores/bloqueios")).data.data;
   },

@@ -9,11 +9,12 @@ type TutorRegistrationData = {
   nome: string
   email: string
   password: string
-  cidade?: string
+  celular: string
+  endereco: { cep: string; rua: string; numero: string; bairro?: string; cidade: string; estado: string }
 }
 
 export async function registerTutor(data: TutorRegistrationData) {
-  const { nome, email, password, cidade } = data
+  const { nome, email, password, celular, endereco } = data
   try {
     const hashed = await hashPassword(password)
     return await prisma.$transaction(async (tx) => {
@@ -23,14 +24,17 @@ export async function registerTutor(data: TutorRegistrationData) {
           password: hashed,
           userType: 'tutor',
           nome,
-          celular: null,
-          cep: null,
-          cidade: cidade || null,
-          estado: null,
+          celular: celular.replace(/\D/g, ''),
+          cep: endereco.cep.replace(/\D/g, ''),
+          cidade: endereco.cidade,
+          estado: endereco.estado.toUpperCase(),
           ativo: 1,
         }),
       })
-      return tx.tutor.create({ data: creating({ userId: user.id, cpf: null }) })
+      return tx.tutor.create({ data: creating({ userId: user.id, cpf: null, endereco: {
+        cep: endereco.cep.replace(/\D/g, ''), rua: endereco.rua, numero: endereco.numero,
+        bairro: endereco.bairro || '', cidade: endereco.cidade, estado: endereco.estado.toUpperCase(),
+      } }) })
     })
   } catch (error) {
     console.log(error)

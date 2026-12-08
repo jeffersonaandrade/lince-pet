@@ -22,6 +22,8 @@ export default function TutorSignup() {
     dataNascimento: "",
     sexo: "",
     password: "",
+    celular: "",
+    endereco: { cep: "", rua: "", numero: "", bairro: "", cidade: "", estado: "" },
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -112,6 +114,23 @@ export default function TutorSignup() {
           )}
 
           <form onSubmit={handleSubmit} className={styles.form}>
+            <div className={styles.inputGroup}>
+              <label htmlFor="celular" className={styles.label}>Celular para contato</label>
+              <input id="celular" name="celular" type="tel" autoComplete="tel" required
+                value={formData.celular} onChange={handleInputChange} className={styles.input} />
+            </div>
+            <fieldset className={styles.inputGroup}>
+              <legend className={styles.label}>Endereço do tutor</legend>
+              {([['cep', 'CEP'], ['rua', 'Rua'], ['numero', 'Número'], ['bairro', 'Bairro (opcional)'], ['cidade', 'Cidade'], ['estado', 'Estado (UF)']] as const).map(([campo, rotulo]) => (
+                <div key={campo} className={styles.inputGroup}>
+                  <label htmlFor={`endereco-${campo}`} className={styles.label}>{rotulo}</label>
+                  <input id={`endereco-${campo}`} className={styles.input} required={campo !== 'bairro'}
+                    value={formData.endereco[campo]} onChange={(e) => setFormData((atual) => ({
+                      ...atual, endereco: { ...atual.endereco, [campo]: e.target.value },
+                    }))} />
+                </div>
+              ))}
+            </fieldset>
             <div className={styles.inputGroup}>
               <label htmlFor="email" className={styles.label}>
                 Email

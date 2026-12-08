@@ -752,6 +752,17 @@ model AgendamentoGoogleEvento {
 }
 
 /// Anotação privada do veterinário sobre a consulta. Nunca expor para tutor ou clínica.
+/// Registro privado do profissional sobre um serviço iniciado.
+model AnotacaoPrestador {
+  agendamentoId String @id @map("agendamento_id") @db.Char(36)
+  prestadorId String @map("prestador_id") @db.Char(36)
+  texto String @db.Text
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamp(0)
+
+  @@index([prestadorId])
+  @@map("anotacoes_prestador")
+}
+
 model AgendamentoAnotacao {
   id               String    @id @db.Char(36)
   agendamentoId    String    @unique @map("agendamento_id") @db.Char(36)

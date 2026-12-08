@@ -7,6 +7,8 @@ export interface TutorSignupData {
   dataNascimento: string;
   sexo: string;
   password: string;
+  celular: string;
+  endereco: { cep: string; rua: string; numero: string; bairro: string; cidade: string; estado: string };
 }
 
 

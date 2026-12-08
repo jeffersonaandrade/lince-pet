@@ -5,6 +5,7 @@ export const GET = route(async (req) => {
   const user = await requireUser(await ApiRequest.from(req), [
     "veterinario",
     "clinica",
+    "prestador",
   ]);
   return new Response(
     await exportarFinanceiro(user, req.nextUrl.searchParams),

@@ -257,7 +257,7 @@ export function FormServicos({ perfil, onSalvo, textoBotao, onVoltar }: Props) {
                 type="number"
                 min={15}
                 max={720}
-                step={15}
+                step={1}
                 value={l.duracao_min}
                 onChange={(ev) => alterar(i, "duracao_min", ev.target.value)}
                 required

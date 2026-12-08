@@ -80,6 +80,9 @@ export default function DashboardPrestador() {
             <Link href="/dashboard/prestador/perfil" className={botaoSecundario}>
               Editar perfil
             </Link>
+            <Link href="/dashboard/prestador/financeiro" className={botaoSecundario}>
+              Controle financeiro
+            </Link>
           </div>
         </header>
 
